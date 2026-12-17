@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Sem rede: a página não pode enviar nem receber dados (connect-src 'none'). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self'; manifest-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Limpador">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Limpador do Dash</title>
+<style>
+:root{--bg:#0e1630;--card:#18233f;--tx:#eef2fb;--mut:#9fb0d0;--ok:#3ccf8e;--bad:#ff6b7d;--ac:#2f7dff}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx)}
+main{max-width:640px;margin:0 auto;padding:24px 18px 48px}h1{font-size:22px;margin:0 0 4px}.mut{color:var(--mut);font-size:14px}
+.card{background:var(--card);border-radius:14px;padding:16px;margin-top:16px}
+button,label.btn{display:inline-block;border:0;border-radius:10px;padding:12px 18px;font:600 16px system-ui;background:var(--ac);color:#fff;cursor:pointer}
+button.sec{background:#2a3a63}button:disabled{opacity:.45}
+.ok{color:var(--ok)}.bad{color:var(--bad)}ul{margin:6px 0 0 18px;padding:0}input[type=file]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Limpador do Dash</h1>
+<div class="mut">Tira do Excel os dados dos clientes (NIF, email, nome) e torna anónimos os códigos AGV, com as regras do KAI. Tudo acontece neste aparelho: esta página não tem ligação à internet nem envia nada.</div>
+<div class="card">
+<label class="btn" for="f">Escolher o dash original</label>
+<input type="file" id="f" accept=".xlsx">
+<div id="estado" class="mut" style="margin-top:10px">Ainda não escolheste nenhum ficheiro.</div>
+</div>
+<div class="card" id="res" hidden></div>
+<div class="mut" style="margin-top:18px">Depois de guardar o ficheiro limpo, carrega-o na app de vendas em «Atualizar com Excel». O original fica como estava.</div>
+</main>
+<script>
+"use strict";
+/* ===== Núcleo (sem DOM): ZIP, XML e regras de limpeza portadas de kai_privacidade.py / kai_codigos_anonimos.py ===== */
+const L=(()=>{
+const td=new TextDecoder(),te=new TextEncoder();
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+async function stream(bytes,T){const s=new Blob([bytes]).stream().pipeThrough(new T("deflate-raw"));return new Uint8Array(await new Response(s).arrayBuffer())}
+async function lerZip(buf){const b=new Uint8Array(buf),dv=new DataView(buf);let e=-1;
+ for(let i=b.length-22;i>=Math.max(0,b.length-70000);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+ if(e<0)throw new Error("Isto não parece um ficheiro Excel (.xlsx).");
+ const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out=[];
+ for(let k=0;k<n;k++){if(dv.getUint32(p,true)!==0x02014b50)throw new Error("Ficheiro Excel danificado.");
+  const met=dv.getUint16(p+10,true),crc=dv.getUint32(p+16,true),cs=dv.getUint32(p+20,true),us=dv.getUint32(p+24,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
+  const nome=td.decode(b.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+  const ini=off+30+dv.getUint16(off+26,true)+dv.getUint16(off+28,true),comp=b.slice(ini,ini+cs);
+  if(met!==0&&met!==8)throw new Error("Compressão do Excel não suportada.");
+  out.push({nome,met,crc,us,comp,get dados(){return this._d}});}
+ for(const x of out){x._d=x.met===0?x.comp:await stream(x.comp,DecompressionStream);if(x._d.length!==x.us||crc32(x._d)!==x.crc)throw new Error("Não consegui ler o Excel (verificação falhou).")}
+ return out}
+async function escreverZip(ents){const partes=[],cd=[];let off=0;
+ for(const x of ents){const nm=te.encode(x.nome);let comp=x.comp,crc=x.crc,us=x.us,met=x.met;
+  if(x.novo){us=x.novo.length;crc=crc32(x.novo);comp=await stream(x.novo,CompressionStream);met=8}
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,met,true);h.setUint32(14,crc,true);h.setUint32(18,comp.length,true);h.setUint32(22,us,true);h.setUint16(26,nm.length,true);
+  partes.push(new Uint8Array(h.buffer),nm,comp);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,met,true);c.setUint32(16,crc,true);c.setUint32(20,comp.length,true);c.setUint32(24,us,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+  cd.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+comp.length}
+ const tam=cd.reduce((a,x)=>a+x.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,ents.length,true);e.setUint16(10,ents.length,true);e.setUint32(12,tam,true);e.setUint32(16,off,true);
+ return new Blob([...partes,...cd,new Uint8Array(e.buffer)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
+const ent=s=>s.replace(/&(lt|gt|quot|apos|amp|#x[0-9a-fA-F]+|#[0-9]+);/g,(m,c)=>c==="lt"?"<":c==="gt"?">":c==="quot"?'"':c==="apos"?"'":c==="amp"?"&":String.fromCodePoint(c[1]==="x"?parseInt(c.slice(2),16):+c.slice(1)));
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const txt=x=>ent((x.match(/<t\b[^>]*>[\s\S]*?<\/t>/g)||[]).map(t=>t.replace(/^<t\b[^>]*>|<\/t>$/g,"")).join(""));
+const CEL=/<c\b[^>]*?\br="([A-Z]+)([0-9]+)"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g;
+function cel(m){const ab=m.split(">",1)[0],t=(ab.match(/\bt="([^"]*)"/)||[])[1]||"",v=m.match(/<v\b[^>]*>([\s\S]*?)<\/v>/),is=m.match(/<is\b[^>]*>[\s\S]*?<\/is>/);return{ab,t,v:v?ent(v[1]):null,is:is?txt(is[0]):null,f:/<f\b/.test(m)}}
+const texto=(c,S)=>c.t==="s"&&c.v!=null?(S[+c.v]||""):c.is!=null?c.is:c.v!=null?c.v:"";
+const vazia=ab=>ab.replace(/\s+t="[^"]*"/,"").replace(/\/$/,"")+"/>";
+const alnum=s=>/[\p{L}\p{N}]/u.test(s);
+const norm=s=>s.trim().toLowerCase().split(/\s+/).join(" ");
+const CAB_SENS=new Set(["nif","nif cliente","nif do cliente","mail","email","e-mail","email cliente","nome cliente","nome do cliente"]);
+const MAPA={"inputRGUs":["E","F"],"Vendedor":["C","F"]};
+async function hmacHex(chave,s){const k=await crypto.subtle.importKey("raw",chave,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return[...new Uint8Array(await crypto.subtle.sign("HMAC",k,te.encode(s)))].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function erro(m){const e=new Error(m);e.kai=true;throw e}
+
+async function limpar(buf,chave){
+ const Z=await lerZip(buf),get=n=>Z.find(x=>x.nome===n),dec=n=>td.decode(get(n).dados);
+ if(!get("xl/workbook.xml"))erro("Isto não parece um ficheiro Excel (.xlsx).");
+ const rels={};for(const m of dec("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^>]*>/g)){const id=(m[0].match(/\bId="([^"]*)"/)||[])[1],tg=(m[0].match(/\bTarget="([^"]*)"/)||[])[1];if(id)rels[id]=tg}
+ const folhas={};for(const m of dec("xl/workbook.xml").matchAll(/<sheet\b[^>]*>/g)){const nm=ent((m[0].match(/\bname="([^"]*)"/)||[])[1]||""),id=(m[0].match(/\br:id="([^"]*)"/)||m[0].match(/\b\w+:id="([^"]*)"/)||[])[1],tg=rels[id];if(!tg)continue;
+  folhas[nm]=tg.startsWith("/")?tg.slice(1):("xl/"+tg).split("/").reduce((a,p)=>(p===".."?a.pop():p&&p!=="."&&a.push(p),a),[]).join("/")}
+ for(const n of Object.keys(MAPA))if(!folhas[n])erro("Este ficheiro não corresponde ao modelo do dash: falta a folha «"+n+"».");
+ const SS=get("xl/sharedStrings.xml"),ssXml=SS?td.decode(SS.dados):"",S=(ssXml.match(/<si\b[^>]*>[\s\S]*?<\/si>/g)||[]).map(txt);
+ const X={};for(const [n,p] of Object.entries(folhas))X[p]=dec(p);
+ const cels=p=>[...X[p].matchAll(CEL)].map(m=>({r:m[1]+m[2],col:m[1],row:+m[2],m:m[0],c:cel(m[0])}));
+ // Colunas sensíveis: as acordadas + as que têm cabeçalho de cliente na linha 1.
+ const mapa={};for(const [n,cs] of Object.entries(MAPA))mapa[n]=new Set(cs);
+ for(const [n,p] of Object.entries(folhas))for(const x of cels(p)){if(x.row!==1)continue;const h=norm(texto(x.c,S));if(CAB_SENS.has(h)||(n==="Pre vendas"&&h==="nome"))(mapa[n]=mapa[n]||new Set()).add(x.col)}
+ const limparEm={};for(const [n,cs] of Object.entries(mapa)){const p=folhas[n];if(p)limparEm[p]=new Set(cels(p).filter(x=>cs.has(x.col)&&x.row>1).map(x=>x.r))}
+ // AGV/REQ: pseudónimos estáveis neste aparelho (HMAC com chave local).
+ const alvos={},codigos=new Set(),numericos=new Set(),ident={},colAgv={};
+ for(const p of Object.values(folhas)){const cs=cels(p),cols={};
+  for(const x of cs)if(x.row<=2&&["AGV","AGV SAP","REQ"].includes(texto(x.c,S).trim().toUpperCase()))cols[x.col]=x.row;
+  ident[p]=new Set(cs.filter(x=>x.row<=2&&texto(x.c,S).trim().toUpperCase()==="VENDA SAP").map(x=>x.col));colAgv[p]=cols;alvos[p]=new Set();
+  for(const x of cs){if(!(x.col in cols)||x.row<=cols[x.col])continue;const t=texto(x.c,S).trim();if(!t||t==="0"||x.c.t==="e")continue;
+   if(!["s","inlineStr","str"].includes(x.c.t)){if(!/^\d+$/.test(t))erro("Formato AGV inesperado em "+x.r+"; rever no KAI.");numericos.add(t)}codigos.add(t);alvos[p].add(x.r)}}
+ let nAgv=0;if(codigos.size){
+  for(const p of Object.values(folhas))for(const x of cels(p)){if((limparEm[p]||new Set()).has(x.r))continue;const t=texto(x.c,S);if(!codigos.has(t)||alvos[p].has(x.r))continue;
+   if(["s","inlineStr","str"].includes(x.c.t))alvos[p].add(x.r);else if(ident[p].has(x.col)&&/^\d+$/.test(t)&&!x.c.f){alvos[p].add(x.r);numericos.add(t)}else erro("Código numérico fora das colunas AGV em "+x.r+"; rever no KAI.")}
+  const mp={};for(const c of codigos){const d=await hmacHex(chave,c);mp[c]=numericos.has(c)?String(100000000000000n+BigInt("0x"+d)%900000000000000n):"COL_"+d.slice(0,20)}
+  if(new Set(Object.values(mp)).size!==codigos.size)erro("Colisão de identificadores; rever no KAI.");
+  var idxAgv=new Set();
+  for(const p of Object.values(folhas))X[p]=X[p].replace(CEL,(m,a,b)=>{if(!alvos[p].has(a+b))return m;const c=cel(m),novo=mp[texto(c,S).trim()];if(novo==null)return m;nAgv++;
+   if(c.t==="s"&&c.v!=null)idxAgv.add(+c.v);
+   if(c.f||!["s","inlineStr"].includes(c.t))return m.replace(/(<v\b[^>]*>)[\s\S]*?(<\/v>)/,"$1"+novo+"$2");
+   return c.ab.replace(/\s+t="[^"]*"/,"").replace(/\/$/,"")+' t="inlineStr"><is><t>'+esc(novo)+"</t></is></c>"})}
+ // Limpeza das colunas sensíveis.
+ const apagados=new Set(),indices=new Set(idxAgv||[]),relatorio={};
+ for(const [n,p] of Object.entries(folhas)){const alvo=limparEm[p];if(!alvo)continue;let q=0;
+  X[p]=X[p].replace(CEL,(m,a,b)=>{if(!alvo.has(a+b))return m;const c=cel(m);if(c.f)erro("Existe uma fórmula numa célula sensível ("+n+"!"+a+b+"); rever no KAI.");
+   if(c.v==null&&c.is==null)return m;const t=texto(c,S);if(c.t==="s"){if(alnum(S[+c.v]||"")){indices.add(+c.v);apagados.add(S[+c.v])}}else if(alnum(t))apagados.add(t);q++;return vazia(c.ab)});
+  relatorio[n]=q}
+ // Repetições dos valores apagados noutras células.
+ const termos=[...apagados].filter(Boolean),baixos=new Set(termos.map(t=>t.toLowerCase())),longos=termos.filter(t=>t.length>=8).sort((a,b)=>b.length-a.length);
+ const reE=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),pL=longos.length?new RegExp(longos.map(reE).join("|"),"i"):null,nL=longos.filter(t=>/^\d+$/.test(t)),pN=nL.length?new RegExp("(?<!\\d)(?:"+nL.map(reE).join("|")+")(?!\\d)"):null;
+ const sens=t=>baixos.has(t.toLowerCase())||(pN&&pN.test(t))||(pL&&pL.test(t));let rep=0;
+ if(termos.length)for(const p of Object.values(folhas))X[p]=X[p].replace(CEL,(m,a,b)=>{const c=cel(m),t=texto(c,S);if(!t||!sens(t))return m;rep++;
+  if(c.f)return m.replace(/<v\b[^>]*>[\s\S]*?<\/v>/,"");if(c.t==="s"&&c.v!=null)indices.add(+c.v);return vazia(c.ab)});
+ // Fórmulas cujo resultado guardado era um valor apagado: fica a fórmula, sai o resultado.
+ for(const p of Object.values(folhas))X[p]=X[p].replace(CEL,m=>{const c=cel(m);return c.f&&c.v!=null&&apagados.has(c.v)?m.replace(/<v\b[^>]*>[\s\S]*?<\/v>/,""):m});
+ let ssNovo=ssXml;if(indices.size&&SS){let k=-1;ssNovo=ssXml.replace(/<si\b[^>]*>[\s\S]*?<\/si>/g,m=>(++k,indices.has(k)?"<si><t></t></si>":m))}
+ // Verificações finais (como no KAI): colunas limpas e nenhum resíduo em nenhum XML.
+ for(const [n,cs] of Object.entries(mapa)){const p=folhas[n];if(!p)continue;for(const m of X[p].matchAll(CEL))if(cs.has(m[1])&&+m[2]>1&&/<(v|is|f)\b/.test(m[0]))erro("A verificação encontrou conteúdo em "+n+"!"+m[1]+m[2]+". Não gravei nada.")}
+ const res=t=>{t=t.trim();if(!t)return false;if(baixos.has(t.toLowerCase()))return true;if(t.length<8)return false;return !!((pN&&pN.test(t))||(pL&&pL.test(t)))};
+ const novos={};for(const p of Object.values(folhas))novos[p]=X[p];if(SS)novos["xl/sharedStrings.xml"]=ssNovo;
+ const residuos=[];if(termos.length)for(const x of Z){if(!x.nome.endsWith(".xml")&&!x.nome.endsWith(".rels"))continue;const s=novos[x.nome]!=null?novos[x.nome]:td.decode(x.dados);
+  for(const m of s.matchAll(/>([^<]+)</g))if(res(ent(m[1]))){residuos.push(x.nome);break}}
+ if(residuos.length)erro("Ainda há dados de clientes em: "+residuos.join(", ")+". Não gravei nada; limpa este ficheiro no KAI.");
+ for(const x of Z)if(novos[x.nome]!=null&&novos[x.nome]!==td.decode(x.dados))x.novo=te.encode(novos[x.nome]);
+ const blob=await escreverZip(Z);
+ // Releitura da cópia gravada.
+ const Z2=await lerZip(await blob.arrayBuffer());for(const x of Z){const y=Z2.find(z=>z.nome===x.nome);if(!y||td.decode(y.dados)!==(novos[x.nome]!=null?novos[x.nome]:td.decode(x.dados)))erro("A verificação da cópia gravada falhou.")}
+ // Mês dos dados: o mais frequente nas datas da coluna B do inputRGUs.
+ const cnt={};for(const m of X[folhas.inputRGUs].matchAll(CEL)){if(m[1]!=="B"||+m[2]<2)continue;const c=cel(m[0]);if(c.t||c.v==null)continue;const n=+c.v;if(!(n>40000&&n<80000))continue;const d=new Date(Date.UTC(1899,11,30)+Math.floor(n)*864e5),k=d.getUTCFullYear()+"-"+(d.getUTCMonth()+1);cnt[k]=(cnt[k]||0)+1}
+ const mes=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||null;
+ return{blob,relatorio,repeticoes:rep,agv:codigos.size,agvCelulas:nAgv,mes}}
+return{limpar,lerZip}})();
+
+/* ===== Ecrã ===== */
+const MESES="Janeiro Fevereiro Março Abril Maio Junho Julho Agosto Setembro Outubro Novembro Dezembro".split(" ");
+async function chaveLocal(){let k=null;try{k=localStorage.getItem("limpadorChave")}catch(e){}
+ if(!k){const b=crypto.getRandomValues(new Uint8Array(32));k=[...b].map(x=>x.toString(16).padStart(2,"0")).join("");try{localStorage.setItem("limpadorChave",k)}catch(e){}}
+ return new Uint8Array(k.match(/../g).map(h=>parseInt(h,16)))}
+let URLF=null;
+document.getElementById("f").onchange=async e=>{const fl=e.target.files[0],est=document.getElementById("estado"),res=document.getElementById("res");res.hidden=true;if(!fl)return;
+ if(typeof DecompressionStream==="undefined"||typeof CompressionStream==="undefined"){est.innerHTML='<span class="bad">Este browser é antigo demais. Atualiza o iPad (iOS 16.4 ou mais recente).</span>';return}
+ est.textContent="A limpar «"+fl.name+"»…";
+ try{const r=await L.limpar(await fl.arrayBuffer(),await chaveLocal()),[y,m]=r.mes?r.mes.split("-"):[null,null],nome=r.mes?`Dash_${MESES[m-1]}_${y}_Sanitizado.xlsx`:fl.name.replace(/\.xlsx$/i,"")+"_Sanitizado.xlsx";
+  if(URLF)URL.revokeObjectURL(URLF);URLF=URL.createObjectURL(r.blob);const fich=new File([r.blob],nome,{type:r.blob.type});
+  est.innerHTML='<span class="ok">Pronto. O ficheiro limpo foi verificado.</span>';
+  res.innerHTML=`<b>${nome}</b><ul>${Object.entries(r.relatorio).map(([n,q])=>`<li>${n}: ${q} células de clientes apagadas</li>`).join("")}<li>${r.repeticoes} repetições desses dados apagadas noutras folhas</li><li>${r.agv} códigos AGV tornados anónimos</li>${r.mes?`<li>Dados de ${MESES[m-1]} ${y}</li>`:""}</ul>
+  <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><a href="${URLF}" download="${nome}"><button>Guardar ficheiro limpo</button></a>${navigator.canShare&&navigator.canShare({files:[fich]})?'<button class="sec" id="part">Partilhar…</button>':""}</div>`;
+  res.hidden=false;const pb=document.getElementById("part");if(pb)pb.onclick=()=>navigator.share({files:[fich]}).catch(()=>{})}
+ catch(err){est.innerHTML='<span class="bad">'+(err.kai?err.message:"Não consegui limpar este ficheiro: "+err.message)+"</span> O original não foi alterado."}
+ e.target.value=""};
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw-limpador.js",{scope:"./limpador"}).catch(()=>{});
+</script>
+</body>
+</html>
