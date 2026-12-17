@@ -151,8 +151,10 @@ document.getElementById("f").onchange=async e=>{const fl=e.target.files[0],est=d
   if(URLF)URL.revokeObjectURL(URLF);URLF=URL.createObjectURL(r.blob);const fich=new File([r.blob],nome,{type:r.blob.type});
   est.innerHTML='<span class="ok">Pronto. O ficheiro limpo foi verificado.</span>';
   res.innerHTML=`<b>${nome}</b><ul>${Object.entries(r.relatorio).map(([n,q])=>`<li>${n}: ${q} células de clientes apagadas</li>`).join("")}<li>${r.repeticoes} repetições desses dados apagadas noutras folhas</li><li>${r.agv} códigos AGV tornados anónimos</li>${r.mes?`<li>Dados de ${MESES[m-1]} ${y}</li>`:""}</ul>
-  <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><a href="${URLF}" download="${nome}"><button>Guardar ficheiro limpo</button></a>${navigator.canShare&&navigator.canShare({files:[fich]})?'<button class="sec" id="part">Partilhar…</button>':""}</div>`;
-  res.hidden=false;const pb=document.getElementById("part");if(pb)pb.onclick=()=>navigator.share({files:[fich]}).catch(()=>{})}
+  <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button id="guardar">Guardar ficheiro limpo</button><a href="${URLF}" download="${nome}" class="mut" style="align-self:center">ou descarregar</a></div><div class="mut" style="margin-top:8px">No iPad escolhe «Guardar em Ficheiros» e a pasta onde o queres.</div>`;
+  res.hidden=false;
+  // iPad/iPhone: o menu de partilhar deixa escolher a pasta; o download direto pode perder-se.
+  document.getElementById("guardar").onclick=()=>{if(navigator.canShare&&navigator.canShare({files:[fich]}))navigator.share({files:[fich]}).catch(()=>{});else res.querySelector("a[download]").click()}}
  catch(err){est.innerHTML='<span class="bad">'+(err.kai?err.message:"Não consegui limpar este ficheiro: "+err.message)+"</span> O original não foi alterado."}
  e.target.value=""};
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw-limpador.js",{scope:"./limpador"}).catch(()=>{});
