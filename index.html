@@ -555,13 +555,13 @@ function hrDois(ano,m,nomes){const c=nomes.filter(n=>HR_BO2.includes(hrPn(n)));i
  Object.values((HOR&&HOR.meses)||{}).forEach(M=>{const t=M.ano*12+M.m;if(t>=ano*12+m)return;const sab=[];for(let d=1;d<M.dias;d++)if(new Date(M.ano,M.m,d).getDay()===6)sab.push(d);
   M.pessoas.forEach(p=>{if(!(p.n in ult))return;if(sab.filter(d=>isW(cod(p.c[d-1]))||isW(cod(p.c[d]))).length>=2&&t>ult[p.n])ult[p.n]=t})});
  return c.sort((a,b)=>ult[a]-ult[b]||HR_BO2.indexOf(hrPn(a))-HR_BO2.indexOf(hrPn(b)))[0]}
-const HR_MIN=6,HR_SEG=5;// lojistas a trabalhar por dia; máximo de dias seguidos a trabalhar
+const HR_MIN=6,HR_MAX=8,HR_SEG=5;// lojistas a trabalhar por dia (sem GOE nem back office); máximo de dias seguidos a trabalhar
 const hrBoDepois=n=>hrPn(n)==="gabinete"?2:1;// dias depois do domingo trabalhado: Gabinete folga à terça, o resto do BO à segunda
 const hrFechada=(m,d)=>(m===0&&d===1)||(m===11&&d===25);
 function hrGerar(base,o,seed){
  const N=base.dias,Y=base.ano,Mo=base.m,R=(s=>()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296})(seed*7919+13),wd1=new Date(Y,Mo,1).getDay(),wd=d=>(((wd1+d-1)%7)+7)%7,
   F=d=>{const w=wd(d);return w===5||w===6||o.fer.has(isoD(Y,Mo,d+1))?"15":"14"},off=x=>x!==""&&!isW(x),
-  P=base.pessoas.map(p=>{const c=Array.from({length:N},(_,i)=>cod(p.c[i]));const pv=o.prev&&o.prev.pessoas.find(q=>q.n===p.n);return{n:p.n,c,fx:c.map(x=>x!==""),g:o.grp(p.n),r:hrInd(p.n),pv:pv?pv.c.map(cod):null}}),
+  P=base.pessoas.map(p=>{const c=Array.from({length:N},(_,i)=>cod(p.c[i]));const pv=o.prev&&o.prev.pessoas.find(q=>q.n===p.n);return{n:p.n,c,fx:c.map(x=>x!==""),ped:c.some(x=>x!==""),g:o.grp(p.n),r:hrInd(p.n),pv:pv?pv.c.map(cod):null}}),
   W=[],pares=[],mix=a=>a.map(x=>[R(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
  {let cur=null;for(let d=1;d<=N;d++){if(!cur||wd(d)===1){cur=[];W.push(cur)}cur.push(d);if(wd(d)===6&&d<N)pares.push([d,d+1])}}
  const alvo=(p,w,wi)=>{const nb=w.length,ab=w.filter(d=>["FR","BX"].includes(p.c[d-1])).length;
@@ -578,7 +578,9 @@ function hrGerar(base,o,seed){
  // Back office: cada fim de semana fica com uma pessoa; com cinco fins de semana, uma pessoa faz dois.
  // Não pode fazer o fim de semana se tiver folga marcada nele, ou se a folga de depois calhar no dia em que tem de fechar (Mafalda no último dia).
  const hrBoPode=(p,[a,b])=>[a,b].every(d=>!off(p.c[d-1]))&&!(p.r.fechoUlt&&b+hrBoDepois(p.n)===N),B=P.filter(p=>p.g==="B"),nW={},dois=pares.length>4?hrDois(Y,Mo,B.map(p=>p.n)):null;B.forEach(p=>nW[p.n]=0);
- if(B.length)mix(pares).forEach(pr=>{const ok=B.filter(p=>nW[p.n]<(p.n===dois?2:1)&&hrBoPode(p,pr));if(!ok.length)return;const q=ok.sort((a,b)=>nW[a.n]-nW[b.n]||R()-.5)[0];nW[q.n]++;q.tr=(q.tr||[]).concat([pr])});
+ // Primeiro, quem já tem turno pedido nesse fim de semana.
+ pares.forEach(pr=>B.forEach(p=>{if(pr.every(d=>isW(p.c[d-1]))){nW[p.n]++;p.tr=(p.tr||[]).concat([pr])}}));
+ if(B.length)mix(pares).forEach(pr=>{if(B.some(p=>(p.tr||[]).includes(pr)))return;const ok=B.filter(p=>nW[p.n]<(p.n===dois?2:1)&&hrBoPode(p,pr));if(!ok.length)return;const q=ok.sort((a,b)=>nW[a.n]-nW[b.n]||R()-.5)[0];nW[q.n]++;q.tr=(q.tr||[]).concat([pr])});
  // Fim de semana ainda sem ninguém do back office: vai quem tem menos fins de semana (primeiro quem está na vez de fazer 2).
  if(B.length)pares.forEach(pr=>{if(B.some(p=>(p.tr||[]).includes(pr)))return;const ok=B.filter(p=>hrBoPode(p,pr));if(!ok.length)return;
   const q=ok.sort((a,b)=>nW[a.n]-nW[b.n]||(b.n===dois)-(a.n===dois)||R()-.5)[0];nW[q.n]++;q.tr=(q.tr||[]).concat([pr])});
@@ -604,15 +606,18 @@ function hrGerar(base,o,seed){
  // um fim de semana livre, mínimo de lojistas, 1 a 3 folgas por semana, 2ª/4ª da Cristiana, folgas juntas, equipa equilibrada.
  {const wk=[];W.forEach((w,i)=>w.forEach(d=>wk[d]=i));const cheias=W.filter(w=>w.length===7),uteis=[];for(let d=1;d<=N;d++)if(!fds(d)||(d===N&&wd(d)===6)||(d===1&&!o.prev))uteis.push(d);// sábado no último dia e domingo dia 1 contam como dias soltos
   const pre=p=>{let n=0;if(p.pv)for(let i=p.pv.length-1;i>=0&&isW(p.pv[i]);i--)n++;return n};P.forEach(p=>p.pre=pre(p));
+  // Semana com o fim de semana de folga: 3 folgas; a seguinte: 1 (folga sozinha é normal); as outras: 2.
+  const fdsL=(p,a)=>[a,a+1].every(d=>(d>0?p.c[d-1]:p.pv&&p.pv[p.pv.length-1+d])==="FO"),alvoS=(p,w)=>p.g==="B"||p.r.semFDS?2:2+fdsL(p,w[5])-fdsL(p,w[0]-2),
+  sem1=(p,d)=>{const w=W[wk[d]];return w.length===7&&alvoS(p,w)===1&&w.filter(x=>p.c[x-1]==="FO").length===1};
   const cP=p=>{let v=0,len=p.pre,tot=0,nw=0;const c=p.c;
    for(let d=1;d<=N;d++){const x=c[d-1];if(!off(x)){if(++len>HR_SEG)v+=1000;continue}len=0;
-    if(x==="FO"&&d<N&&!off(c[d])&&!(d>1?off(c[d-2]):!p.pv||off(p.pv[p.pv.length-1])))v+=12}
-   cheias.forEach(w=>{if(w.some(d=>["FR","BX"].includes(c[d-1])))return;const n=w.filter(d=>c[d-1]==="FO").length;tot+=n;nw++;v+=4*(n-2)*(n-2)+(n<1||n>3?300:0);
+    if(x==="FO"&&d<N&&!off(c[d])&&!(d>1?off(c[d-2]):!p.pv||off(p.pv[p.pv.length-1]))&&!sem1(p,d))v+=p.ped?6:30}// folga separada: de preferência em quem fez pedidos
+   cheias.forEach(w=>{if(w.some(d=>["FR","BX"].includes(c[d-1])))return;const n=w.filter(d=>c[d-1]==="FO").length;tot+=n;nw++;const q=alvoS(p,w);v+=18*(n-q)*(n-q)+(n<1||n>3?300:0);
     if(p.r.folgaSQ&&!w.some(d=>p.fx[d-1])&&!w.slice(5).every(d=>c[d-1]==="FO")&&!w.some(d=>c[d-1]==="FO"&&[1,3].includes(wd(d))))v+=200});
    if(Math.abs(tot-2*nw)>1)v+=300;
    if(p.g!=="B"&&pares.length){const n=pares.filter(q=>q.every(d=>off(c[d-1]))).length;v+=n?2*n*n:500}
    return v},
-  cD=(g,d)=>{if(hrFechada(Mo,d))return 0;const n=K[g][d];if(g!=="L")return 2*n*n;return n*n+(n<HR_MIN?400*(HR_MIN-n):0)},
+  cD=(g,d)=>{if(hrFechada(Mo,d))return 0;const n=K[g][d];if(g!=="L")return 2*n*n;return n*n+(n<HR_MIN?400*(HR_MIN-n):0)+(n>HR_MAX?400*(n-HR_MAX):n===HR_MAX?12:0)},
   nFds=(p,d)=>fds(d)&&(p.g==="B"||p.r.semFDS),mov=(p,x)=>p.c[x-1]==="FO"&&!p.fx[x-1]&&!(p.lk&&p.lk.has(x)),um=a=>a[Math.floor(R()*a.length)],IT=25000,
   // Contagens guardadas (lojistas a trabalhar; nos outros grupos, pessoas de folga) e custo por pessoa, para ser rápido no iPad.
   K={L:[],G:[],B:[]};for(let d=1;d<=N;d++){K.L[d]=trab(d);K.G[d]=nOff("G",d);K.B[d]=nOff("B",d)}P.forEach(p=>p.v=cP(p));
@@ -628,7 +633,7 @@ function hrGerar(base,o,seed){
  // Turnos de cada dia.
  const cnt={};P.forEach(p=>cnt[p.n]={M:0,I:0,T:0});
  const pode=(p,h,d)=>{if(p.r.so9&&!(p.r.fechoUlt&&d===N)&&h!=="9")return false;if(p.r.fds9&&(wd(d)===0||wd(d)===6)&&h!=="9")return false;if(p.r.qui21&&wd(d)===4&&+h>12)return false;if(o.max&&o.max[p.n]&&o.max[p.n][d]&&+h>o.max[p.n][d])return false;if(h!=="9"&&hrSemNoite(p.r,Y,Mo,d))return false;
-  const ant=d>1?p.c[d-2]:p.pv?p.pv[p.pv.length-1]:"",nx=d<N?p.c[d]:"";return !(h==="9"&&(ant==="14"||ant==="15"))&&!(nx==="9"&&(h==="14"||h==="15"))};
+  const ant=d>1?p.c[d-2]:p.pv?p.pv[p.pv.length-1]:"",nx=d<N?(p.r.fds9&&fds(d+1)&&livre(p,d+1)?"9":p.c[d]):"";return !(h==="9"&&(ant==="14"||ant==="15"))&&!(nx==="9"&&(h==="14"||h==="15"))};
  for(let d=1;d<=N;d++){const f=F(d);for(const g of["L","B","G"]){const at=P.filter(p=>p.g===g&&(livre(p,d)||isW(p.c[d-1])));if(!at.length)continue;const n=at.length;
   let sl=g==="L"?(n<=5?["9","9","11",f,f].slice(0,n):["9","9","10",f,f,f].concat(Array.from({length:n-6},(_,i)=>i%2?"12":"11"))):g==="B"?(n===1?["11"]:n===2?["9",f]:["9",f].concat(Array(n-2).fill("11"))):Array(n).fill("11");
   at.filter(p=>isW(p.c[d-1])).forEach(p=>{const h=p.c[d-1];let i=sl.indexOf(h);if(i<0)i=sl.findIndex(x=>tCat(x)===tCat(h));if(i<0)i=sl.length-1;if(i>=0)sl.splice(i,1);if(tCat(h))cnt[p.n][tCat(h)]++});
@@ -646,7 +651,7 @@ function hrGerar(base,o,seed){
  return{M,fx:Object.fromEntries(P.map(p=>[p.n,p.fx])),conf:hrConf(M,o,Object.fromEntries(P.map(p=>[p.n,p.fx]))),custo:P.reduce((v,p)=>v+p.v,0),seed}}
 function hrConf(M,o,fx){const N=M.dias,wd=d=>new Date(M.ano,M.m,d).getDay(),out=[],off=x=>x!==""&&!isW(x),pares=[],W=[];
  {let cur=null;for(let d=1;d<=N;d++){if(!cur||wd(d)===1){cur=[];W.push(cur)}cur.push(d);if(wd(d)===6&&d<N)pares.push([d,d+1])}}
- for(let d=1;d<=N;d++){if(hrFechada(M.m,d))continue;const n=M.pessoas.filter(p=>o.grp(p.n)==="L"&&isW(cod(p.c[d-1]))).length;if(n<HR_MIN)out.push(`Dia ${d}: só ${n} lojistas na loja (mínimo ${HR_MIN}).`)}
+ for(let d=1;d<=N;d++){if(hrFechada(M.m,d))continue;const n=M.pessoas.filter(p=>o.grp(p.n)==="L"&&isW(cod(p.c[d-1]))).length;if(n<HR_MIN)out.push(`Dia ${d}: só ${n} lojistas na loja (mínimo ${HR_MIN}).`);if(n>HR_MAX)out.push(`Dia ${d}: ${n} lojistas na loja (máximo ${HR_MAX}).`)}
  M.pessoas.forEach(p=>{const c=p.c.map(cod),g=o.grp(p.n),r=hrInd(p.n),pd=(fx&&fx[p.n])||[],pv=o.prev&&o.prev.pessoas.find(q=>q.n===p.n);
   c.forEach((x,i)=>{const d=i+1,ant=i?c[i-1]:pv?cod(pv.c[pv.c.length-1]):"";if(x==="")out.push(`${p.n}: dia ${d} sem turno.`);
    if(x==="9"&&(ant==="14"||ant==="15"))out.push(`${p.n}: entra às 9 no dia ${d} depois de fechar na véspera.`);
@@ -706,7 +711,7 @@ function gerv(){const t=hrAlvo(),k=MNL[t.m],ex=HOR.meses[k]&&HOR.meses[k].ano===
  return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 0;border-bottom:1px solid var(--line,rgba(127,127,127,.2))"><b style="min-width:90px">${esc(p.n)}</b>${!r?'<span class="mut">por responder</span>':r.sem?'<b>sem pedidos</b>':rs.map(x=>`<span class="chip" style="cursor:pointer" title="Tirar este pedido" onclick="hrPedRm(${i},'${x.ds.join(",")}')">${x.de===x.ate?x.de+" "+WD[new Date(t.ano,t.m,x.de).getDay()]:x.de+"–"+x.ate}: ${esc(x.c[0]==="≤"?"até "+x.c.slice(1)+"h":x.c)} ×</span>`).join("")}<span style="margin-left:auto"></span><button class="chip ${r&&r.sem?"on":""}" onclick="hrPedSem(${i})">Sem pedidos</button></div>`}).join("")}</div>
  ${falta.length?`<div class="mut" style="margin-top:6px">Falta responder: ${falta.map(esc).join(", ")}.</div>`:""}</div>
  <div style="margin-top:8px"><button class="btn" ${falta.length?"disabled":""} onclick="hrGerarUI()">${HPR?"Gerar outra versão":"Gerar proposta"}</button>${HPR?` <button class="btn" onclick="hrGuardarM(HPR.M,'proposta guardada como horário de ${k}')">Guardar como horário de ${k}</button> <button class="chip" onclick="HPR=null;render()">Descartar</button>`:""}</div>
- <details style="margin-top:8px"><summary class="mut">Regras usadas</summary><div class="mut" style="line-height:1.6">Loja (lojistas, sem GOE nem back office): 5 pessoas = 9, 9, 11, fecho, fecho; 6 ou mais = 9, 9, 10, fecho, fecho, fecho e as restantes às 11/12; mínimo 6 por dia. Fecho às 24 (entrada 15) à sexta, ao sábado e na véspera de feriado; nos outros dias às 23 (entrada 14). Back office: 1 pessoa = 11; 2 = 9 e fecho; mais = 9, fecho e as restantes às 11 (fecho às 24 nos mesmos dias da loja); há sempre 1 pessoa em cada fim de semana, e cada pessoa trabalha 1 fim de semana por mês; com 5 fins de semana uma faz 2, à vez entre Mafalda, Bruno e Gabinete (calha a quem fez 2 há mais tempo); quem trabalha o fim de semana folga na sexta antes e na segunda depois (o Gabinete na terça). GOE às 11. Duas folgas por semana em média, juntas sempre que possível (a semana do fim de semana de folga pode ter 3 e a seguinte 1); ninguém trabalha mais de 5 dias seguidos; o fim de semana não se parte (trabalha sábado e domingo, ou folga os dois); lojistas e GOE com pelo menos um fim de semana completo de folga; ninguém entra às 9 depois de um fecho. Rodolfo entra sempre às 9 e não trabalha ao sábado nem ao domingo; a 1 de janeiro e a 25 de dezembro a loja está fechada e fica tudo com FE; as manhãs (9/10) e as noites (fecho) são repartidas por igual entre os lojistas sem regras de horário; Cristiana folga em cada semana pelo menos uma 2ª ou uma 4ª (exceto na semana do fim de semana completo de folga); Carla às 9 ao fim de semana; Mafalda às 9 e fecho no último dia do mês; Ana R. à quinta sai até às 21; Bruno semana sim, semana não entra sempre às 9 e não faz noite (a semana de 28/12/2026 é uma dessas).</div></details></div>`;
+ <details style="margin-top:8px"><summary class="mut">Regras usadas</summary><div class="mut" style="line-height:1.6">Loja (lojistas, sem GOE nem back office): 5 pessoas = 9, 9, 11, fecho, fecho; 6 ou mais = 9, 9, 10, fecho, fecho, fecho e as restantes às 11/12; mínimo 6 e máximo 8 por dia. Fecho às 24 (entrada 15) à sexta, ao sábado e na véspera de feriado; nos outros dias às 23 (entrada 14). Back office: 1 pessoa = 11; 2 = 9 e fecho; mais = 9, fecho e as restantes às 11 (fecho às 24 nos mesmos dias da loja); há sempre 1 pessoa em cada fim de semana, e cada pessoa trabalha 1 fim de semana por mês; com 5 fins de semana uma faz 2, à vez entre Mafalda, Bruno e Gabinete (calha a quem fez 2 há mais tempo); quem trabalha o fim de semana folga na sexta antes e na segunda depois (o Gabinete na terça). GOE às 11. Duas folgas por semana em média, juntas sempre que possível; se for preciso separar, é a quem fez pedidos (por norma, a semana do fim de semana de folga tem 3 e a seguinte 1); ninguém trabalha mais de 5 dias seguidos; o fim de semana não se parte (trabalha sábado e domingo, ou folga os dois); lojistas e GOE com pelo menos um fim de semana completo de folga; ninguém entra às 9 depois de um fecho. Rodolfo entra sempre às 9 e não trabalha ao sábado nem ao domingo; a 1 de janeiro e a 25 de dezembro a loja está fechada e fica tudo com FE; as manhãs (9/10) e as noites (fecho) são repartidas por igual entre os lojistas sem regras de horário; Cristiana folga em cada semana pelo menos uma 2ª ou uma 4ª (exceto na semana do fim de semana completo de folga); Carla às 9 ao fim de semana; Mafalda às 9 e fecho no último dia do mês; Ana R. à quinta sai até às 21; Bruno semana sim, semana não entra sempre às 9 e não faz noite (a semana de 28/12/2026 é uma dessas).</div></details></div>`;
  if(!HPR||HPR.key!==k||HPR.M.ano!==t.ano)return h;
  const M=HPR.M,D=Array.from({length:M.dias},(_,i)=>i+1),wd=d=>new Date(M.ano,M.m,d).getDay(),we=d=>wd(d)===0||wd(d)===6,G={L:1,G:2,B:3},oa=M.pessoas.map((p,i)=>({p,i,g:G[o.grp(p.n)]})).sort((a,b)=>a.g-b.g||a.i-b.i);
  h+=`<div class="card ${HPR.conf.length?"":"forte"}" style="margin-bottom:8px">${HPR.conf.length?`<b>${HPR.conf.length} pontos a rever</b><ul style="margin:6px 0 0 18px">${HPR.conf.slice(0,40).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>${HPR.conf.length>40?`<div class="mut">… e mais ${HPR.conf.length-40}.</div>`:""}`:"<b>Sem conflitos com as regras.</b>"}</div>`;
