@@ -302,6 +302,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .gdi .a,.gdr{display:flex;flex-wrap:wrap;gap:8px}.gdi .a{grid-column:1/-1;padding:2px 0 10px}
 .gdt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}.gdt .b{padding:0 2px;font-size:clamp(13px,3.5vw,15px);white-space:nowrap}
 .gd input,.gd select{width:100%;box-sizing:border-box;min-height:44px;margin:0;border-radius:14px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);padding:0 12px;font-size:16px}
+.gd textarea{width:100%;box-sizing:border-box;min-height:92px;margin:8px 0;border-radius:14px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);padding:10px 12px;font-family:inherit;font-size:16px;line-height:1.4}.gdq{grid-column:1/-1;padding:2px 0 12px!important}.gdq p{margin:0 0 8px;font-weight:600}
 #gdmore{display:grid;gap:10px;margin-top:10px;padding-bottom:14px;border-bottom:1px solid var(--bd)}#gdmore[hidden],.gd [hidden]{display:none!important}
 #gdmore label{font-size:13px;color:var(--mut);display:grid;gap:4px;min-width:0}.gd2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .gdh{display:grid;grid-template-columns:minmax(0,92px) minmax(0,1fr) 92px;gap:10px;align-items:center;min-height:34px}.gdh>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1322,7 +1323,7 @@ function colab0(v){
   if(ct==="desemp")return h+"</table></div>"+avalCard(v)+"</div><div>"+sem(v)+penrisk(v)+"</div></div>";
   h=hd+`${evol(v)}<h2>Pontos fortes e a melhorar (dados)</h2><div class="g"><div class="card"><b class="forte">Pontos fortes</b><br>${fo.map(x=>nm(x.k)+" ("+x.txt+")").join("<br>")||'<span class="mut">Nenhum acima do padrão este mês.</span>'}</div><div class="card"><b class="fraco">A melhorar</b><br>${fr.map(x=>nm(x.k)+" ("+x.txt+")").join("<br>")||'<span class="mut">Sem fraquezas.</span>'}</div></div>`;
   h+=`<h2>Observações</h2><div class="card"><select id="nt"><option value="forte">Ponto forte observado</option><option value="corrigir">A corrigir</option></select><textarea id="nx" rows="2" placeholder="O que observaste hoje?"></textarea><button class="btn" id="na">Guardar observação</button>`;
-  for(const n of my)h+=`<div class="note ${n.tipo==="forte"?"f":"c"}"><button class="x" data-d="${n.id}">✕</button><b>${n.tipo==="forte"?"Ponto forte":"A corrigir"}</b> · <span class="mut">${new Date(n.ts).toLocaleDateString("pt-PT")}</span><br>${esc(n.texto)}</div>`;
+  for(const n of my)h+=`<div class="note ${n.tipo==="forte"?"f":n.tipo==="acomp"?"":"c"}"><button class="x" data-d="${n.id}">✕</button><b>${n.tipo==="forte"?"Ponto forte":n.tipo==="acomp"?"Acompanhamento":"A corrigir"}</b> · <span class="mut">${new Date(n.ts).toLocaleDateString("pt-PT")}</span><br>${esc(n.texto)}</div>`;
   h+='</div><h2>Plano de alta performance</h2><div class="card">'+plano(v,1)+'</div>';return h;}
 function render(){
   $("up").style.display="";{const nn=document.getElementById("nvn");if(nn)nn.textContent=String(CFG.loja||"").toUpperCase()}if(snap)try{setFr()}catch(e){}
@@ -2054,7 +2055,7 @@ function gdSug(){const h=coHoje(),d=gdD(h),n=d.getDate(),on=snap.vendedores.filt
   A.push({id:"m|"+v.nome+"|"+h.slice(0,7)+"|"+q,m:v.nome,o:r,t:"Fazer monitoria "+gdA_(v)+v.nome,w:"Falta a da "+q+".ª quinzena"+(r?"":"; hoje é o último dia na loja nesta quinzena")})}
  A.sort((a,b)=>a.o-b.o);
  if(gdAtual())for(const v of on){if(v.poucos||n<4)continue;const p=[["TV",v.k.TV],["Energia",v.k["Meo Energia"]]].filter(x=>x[1]&&x[1].obj).map(x=>[x[0],pfo(x[1])]);if(v.tco!=null)p.push(["TCO",v.tco/frV(v)]);
-  const z=p.filter(x=>x[1]<1).sort((a,b)=>a[1]-b[1])[0];if(z)B.push({id:"a|"+v.nome,pa:7,o:z[1],t:"Acompanhar "+gdO(v)+v.nome,w:z[0]+": previsão de "+pc(z[1])+" do objetivo"})
+  const z=p.filter(x=>x[1]<1).sort((a,b)=>a[1]-b[1])[0];if(z)B.push({id:"a|"+v.nome,pa:7,o:z[1],t:"Acompanhar "+gdO(v)+v.nome,w:z[0]+": previsão de "+pc(z[1])+" do objetivo"+gdNt(v.nome)})
   const s=v.k.NPS;if(s&&s.real!=null&&s.real<RG().lo&&v.inq!==0)N.push({id:"n|"+v.nome,pa:14,t:"Falar com "+gdO(v)+v.nome+" sobre o NPS",w:"NPS de "+pc(s.real)+" este mês"})}
  B.sort((a,b)=>a.o-b.o);
  for(const c of COACH_LIB)c.casos.forEach((cs,ci)=>{for(const v of on){const r=coGet(c.id,v.nome,ci);if(!r||!r.f||!r.d)continue;const a=Math.round((d-gdD(r.d))/864e5);if(a>=7&&a<=28)C.push({id:"c|"+c.id+"|"+v.nome+"|"+ci+"|"+r.d,o:-a,t:"Rever o coaching "+gdQ(v)+v.nome,w:"Feito há "+a+" dias: "+coSh(cs.t)})}});
@@ -2063,7 +2064,17 @@ function gdSug(){const h=coHoje(),d=gdD(h),n=d.getDate(),on=snap.vendedores.filt
  const ft=Object.entries(GD.k).filter(([,k])=>k.dn===h).map(([id,k])=>({id,t:k.t,w:k.w,m:k.m,dn:h}));
  return L.filter(x=>{const k=GD.k[x.id];return !k||!(k.dn===h||k.til>h||(k.dn&&(!x.pa||gdA(k.dn,x.pa)>h)))}).slice(0,Math.max(0,GD_MAX-ft.length)).concat(ft)}
 const gdOcc=(i,h)=>{if(i.d>h)return null;const a=gdD(i.d);if(i.r==="w")return gdA(h,-(Math.round((gdD(h)-a)/864e5)%7));const f=o=>{const d=gdD(h),u=new Date(d.getFullYear(),d.getMonth()+o+1,0,12);if(u.getDate()>a.getDate())u.setDate(a.getDate());return gdI(u)};return f(0)<=h?f(0):f(-1)};
-const gdIt=(o,w)=>`<div class="gdi ${o.dn?"dn":""}"><button class="gdx c" data-g="ck" data-i="${esc(o.id)}" aria-pressed="${!!o.dn}" aria-label="${esc("Feito: "+o.t)}"></button><div><span class="t">${o.h?"<b>"+esc(o.h)+"</b> ":""}${esc(o.t)}</span>${w?`<small class="${o.bad?"crit":""}">${esc(w)}</small>`:""}</div>${o.fx?"<span></span>":`<button class="gdx" data-g="op" data-i="${esc(o.id)}" aria-expanded="${GDO===o.id}" aria-label="${esc("Opções: "+o.t)}">⋯</button>`}${GDO===o.id&&!o.fx?`<div class="a">${(o.s?[["am","Deixar para amanhã"],["nu","Não sugerir este mês"]]:o.r?[["ap","Deixar de repetir"]]:[...(!o.d||o.d>coHoje()?[["hj","Fazer hoje"]]:[]),...(o.d!==gdA(coHoje(),1)?[["am","Passar para amanhã"]]:[]),["ed","Mudar"],["ap","Apagar"]]).map(([a,l])=>`<button class="b" data-g="${a}" data-i="${esc(o.id)}">${l}</button>`).join("")}</div>`:""}</div>`;
+// Acompanhamento: antes de riscar, pergunta quem o fez; as notas ficam na página do lojista (Observações).
+let GDQ=null;
+const gdAc=(id,i)=>{if(i){if(i.r||!/^acompanhar\b/i.test(i.t))return"";const q=" "+npsNorm(i.t)+" ",m=snap.vendedores.filter(v=>q.includes(" "+npsNorm(v.nome)+" "));return m.length===1?m[0].nome:""}return id.startsWith("a|")?id.slice(2):""},
+ gdNt=n=>{const x=notes.filter(z=>z.nome===n&&z.tipo==="acomp").sort((a,b)=>b.ts-a.ts)[0];return x?". Última nota ("+new Date(x.ts).toLocaleDateString("pt-PT",{day:"numeric",month:"numeric"})+"): "+(x.texto.length>90?x.texto.slice(0,88)+"…":x.texto):""},
+ gdPg=id=>!GDQ||GDQ.id!==id?"":GDQ.eu?`<div class="gdq"><p>Notas do acompanhamento ${gdQ(snap.vendedores.find(v=>v.nome===GDQ.n)||{nome:GDQ.n})}${esc(GDQ.n)}</p><textarea id="gdnt" aria-label="Notas do acompanhamento" placeholder="O que viste, o que combinaram, o que rever da próxima vez" oninput="GDQ.t=this.value">${esc(GDQ.t)}</textarea><div class="gdr"><button class="b on" data-g="qs" data-i="${esc(id)}" ${GDQ.g?"disabled":""}>${GDQ.g?"A guardar…":"Guardar"}</button><button class="b" data-g="qx" data-i="${esc(id)}">Cancelar</button></div></div>`:`<div class="gdq"><p>Foste tu que acompanhaste?</p><div class="gdr"><button class="b on" data-g="qe" data-i="${esc(id)}">Sim, fui eu</button><button class="b" data-g="qo" data-i="${esc(id)}">Foi outra pessoa</button><button class="b" data-g="qx" data-i="${esc(id)}">Cancelar</button></div></div>`;
+async function gdFez(id,eu){const h=coHoje(),n=GDQ.n,tx=eu?GDQ.t.trim():"",i=GD.it.find(x=>x.id===id),s=i?null:gdSug().find(x=>x.id===id);if(!i&&!s){GDQ=null;render();return}let nid=null;
+ if(tx){GDQ.g=1;render();nid=crypto.randomUUID();try{await chk(sb.from("notes").insert({id:nid,nome:n,tipo:"acomp",texto:tx,ts:Date.now()}))}catch(e){if(GDQ)GDQ.g=0;render();gdMsg("A nota não ficou guardada. Verifica a ligação e tenta de novo.");return}loadNotes()}
+ GDQ=null;const w=eu?"Acompanhado por ti"+(tx?", com notas":""):"Acompanhado por outra pessoa";
+ gdDo(tx?"Feito. Notas guardadas na página "+gdQ(snap.vendedores.find(v=>v.nome===n)||{nome:n})+n:"Feito",id,g=>{const x=g.it.find(z=>z.id===id);if(x){x.dn=h;x.dd=h;x.w=w}else if(s)g.k[id]={dn:h,t:s.t,w,m:""}});
+ if(nid){const u=GDU;GDU=()=>{u();chk(sb.from("notes").delete().eq("id",nid)).then(loadNotes).catch(()=>gdMsg("A nota não foi apagada. Podes apagá-la em Lojistas, "+n+"."))}}}
+const gdIt=(o,w)=>`<div class="gdi ${o.dn?"dn":""}"><button class="gdx c" data-g="ck" data-i="${esc(o.id)}" aria-pressed="${!!o.dn}" aria-label="${esc("Feito: "+o.t)}"></button><div><span class="t">${o.h?"<b>"+esc(o.h)+"</b> ":""}${esc(o.t)}</span>${w?`<small class="${o.bad?"crit":""}">${esc(w)}</small>`:""}</div>${o.fx?"<span></span>":`<button class="gdx" data-g="op" data-i="${esc(o.id)}" aria-expanded="${GDO===o.id}" aria-label="${esc("Opções: "+o.t)}">⋯</button>`}${gdPg(o.id)}${GDO===o.id&&!o.fx?`<div class="a">${(o.s?[["am","Deixar para amanhã"],["nu","Não sugerir este mês"]]:o.r?[["ap","Deixar de repetir"]]:[...(!o.d||o.d>coHoje()?[["hj","Fazer hoje"]]:[]),...(o.d!==gdA(coHoje(),1)?[["am","Passar para amanhã"]]:[]),["ed","Mudar"],["ap","Apagar"]]).map(([a,l])=>`<button class="b" data-g="${a}" data-i="${esc(o.id)}">${l}</button>`).join("")}</div>`:""}</div>`;
 function gdAvs(h){const d=gdD(h),p=gdI(new Date(d.getFullYear(),d.getMonth(),0,12)),id=gdMes(p),s=CUR&&ymid(CUR)===id?CUR:(H.find(x=>x.id===id)||{}).s;return{id,mes:MNL[gdD(p).getMonth()].toLowerCase(),L:s?s.vendedores.filter(v=>!saiuEm(v.nome,id.slice(1))).map(v=>({n:v.nome,k:id+"|"+v.nome,f:(AVS[id+"|"+v.nome]||{}).e==="validada"})):[]}}
 function gdRem(){const h=coHoje(),d=gdD(h),n=d.getDate(),ym=h.slice(0,7),ult=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),px=gdI(new Date(d.getFullYear(),d.getMonth()+1,1,12)),mp=MNL[gdD(px).getMonth()].toLowerCase();let o="",late=false,c=0;
  const R=(id,t,w,bad)=>{const f=GD.rem[id];if(f&&f!==h)return;if(!f){c++;late=late||bad}o+=gdIt({id,t,dn:f,bad:bad&&!f,fx:1},w)};
@@ -2084,7 +2095,7 @@ function iniv(){const h=coHoje(),d=gdD(h),f=new Date(d.getFullYear(),d.getMonth(
  if(!GD)return o+`<div class="card">${GDE?esc(GDE)+' <button class="b" onclick="gdLoad()">Tentar de novo</button>':"A carregar as tarefas…"}</div></div>`;
  const r=gdRem(),S=gdSug(),D=gdMine("h"),so=(a,b)=>(!!a.dn-!!b.dn)||String(a.d).localeCompare(b.d)||(a.h||"99").localeCompare(b.h||"99"),po=i=>"mtn".indexOf(i.p||"z")<0?9:"mtn".indexOf(i.p),nh=D.filter(i=>!i.dn).length+S.filter(x=>!x.dn).length,vz=t=>`<p class="mut" style="margin:12px 0 2px">${t}</p>`;let l="";
  const g=(t,a)=>{if(a.length)l+=`<h3>${t}</h3><div>${a.join("")}</div>`};
- if(GDT==="h"){for(const p of["m","t","n",""])g(p?GD_L[p]:"A qualquer hora",D.filter(i=>i.p===p).sort(so).map(i=>gdIt(i,i.d<h&&!i.dn?"Ficou por fazer: "+gdC(i.d):"")));g("Sugestões da app",S.map(x=>gdIt(Object.assign({s:1},x),x.w)));if(!l)l=vz("Nada para hoje.")}
+ if(GDT==="h"){for(const p of["m","t","n",""])g(p?GD_L[p]:"A qualquer hora",D.filter(i=>i.p===p).sort(so).map(i=>gdIt(i,i.dn?i.w||"":i.d<h?"Ficou por fazer: "+gdC(i.d):"")));g("Sugestões da app",S.map(x=>gdIt(Object.assign({s:1},x),x.w)));if(!l)l=vz("Nada para hoje.")}
  else if(GDT==="n")l=gdMine("n").map(i=>gdIt(i)).join("")||vz("Escreve acima e escolhe “Sem dia” para guardares uma nota solta.");
  else if(GDT==="a")l=gdMine("a").sort((a,b)=>po(a)-po(b)||so(a,b)).map(i=>gdIt(i,i.p?gdU(GD_P[i.p]):"")).join("")||vz("Nada marcado para amanhã.");
  else l=gdMine("p").sort(so).map(i=>gdIt(i,gdU(gdC(i.d))+(i.p?", "+GD_P[i.p]:""))).join("")||vz("Nada marcado para mais tarde.");
@@ -2123,12 +2134,17 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
  else if(a==="ap"){GDO=null;gdDo("Apagado",id,g=>{g.it=g.it.filter(x=>x.id!==id)})}
  else if(a==="am"&&i)ed("Passou para amanhã",x=>{x.d=t;x.dn=""});
  else if(a==="am"||a==="nu"){GDO=null;const d=gdD(h),til=a==="am"?t:gdI(new Date(d.getFullYear(),d.getMonth()+1,1,12)),mm=(GD.k[id]||{}).dn===h&&id[0]==="m"?id.split("|")[1]:null;if(mm)gdMon(mm,false);gdDo(a==="am"?"Volta amanhã":"Não volta a aparecer este mês",id,g=>{g.k[id]={til}})}
- else if(a==="ck"){if(i){const oc=i.r?gdOcc(i,h):null,f=i.r?i.dn>=oc:i.dn;ed(f?"Voltou à lista":"Feito",x=>{x.dn=f?"":oc||h;x.dd=f?"":h})}
+ else if(a==="qe"){GDQ.eu=1;render();$("gdnt").focus()}
+ else if(a==="qo")gdFez(id,false);
+ else if(a==="qs")gdFez(id,true);
+ else if(a==="qx"){GDQ=null;render()}
+ else if(a==="ck"&&gdAc(id,i)&&!(i?i.dn:(GD.k[id]||{}).dn===h)){GDO=null;GDQ=GDQ&&GDQ.id===id?null:{id,n:gdAc(id,i),t:""};render()}
+ else if(a==="ck"){if(i){const oc=i.r?gdOcc(i,h):null,f=i.r?i.dn>=oc:i.dn;ed(f?"Voltou à lista":"Feito",x=>{x.dn=f?"":oc||h;x.dd=f?"":h;x.w=""})}
   else if(/^(av|pd|hr)/.test(id)){const f=GD.rem[id];gdDo(f?"Voltou à lista":"Feito",id,g=>{if(f)delete g.rem[id];else g.rem[id]=h})}
   else{const k=GD.k[id],f=k&&k.dn===h,s=gdSug().find(x=>x.id===id);if(!s)return;if(s.m)gdMon(s.m,!f);gdDo(f?"Voltou à lista":s.m?"Feito, e marcada em Monitorias":"Feito",id,g=>{if(f)delete g.k[id];else g.k[id]={dn:h,t:s.t,w:s.w,m:s.m||""}});if(s.m){const u=GDU;GDU=()=>{gdMon(s.m,!!f);u()}}}}});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&db&&view==="ini"&&Date.now()-gdEm>30000)gdLoad()});
 // Na página inicial conta sempre o mês em curso; o que está a ser escrito não se perde quando a página se redesenha.
-const _render0=render;render=function(){if(view!==LAST_VIEW){PREV_VIEW=LAST_VIEW;LAST_VIEW=view}const ini=view==="ini";if(ini&&mid){mid=null;useSnap()}const A=document.activeElement,f=ini&&A&&A.id==="gdt"?[A.selectionStart,A.selectionEnd]:null;_render0();atualizaControlos();if(ini&&snap){$("msel").hidden=true;gdForm();if(f&&$("gdt")){$("gdt").focus({preventScroll:true});$("gdt").setSelectionRange(f[0],f[1])}}};
+const _render0=render;render=function(){if(view!==LAST_VIEW){PREV_VIEW=LAST_VIEW;LAST_VIEW=view}const ini=view==="ini";if(ini&&mid){mid=null;useSnap()}const A=document.activeElement,f=ini&&A&&/^gdn?t$/.test(A.id)?[A.selectionStart,A.selectionEnd,A.id]:null;_render0();atualizaControlos();if(ini&&snap){$("msel").hidden=true;gdForm();if(f&&$(f[2])){$(f[2]).focus({preventScroll:true});$(f[2]).setSelectionRange(f[0],f[1])}}};
 buildNav();try{let tt=localStorage.getItem("tema")||"azul";if(tt==="lilas")tt="claro";if(tt==="grafite")tt="vidro";const nu=localStorage.getItem("nav");setTema(tt);if(nu&&localStorage.getItem("navuser"))setNav(nu)}catch(e){}
 window.addEventListener("beforeprint",()=>document.querySelectorAll("details").forEach(d=>d.open=true));
 (async()=>{const{data}=await sb.auth.getSession();if(data.session)entrar();else login()})();
