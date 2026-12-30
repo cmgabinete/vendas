@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<!-- connect-src 'none': a página não tem como enviar nada para lado nenhum -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Folha">
+<meta name="theme-color" content="#c4dce6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1826" media="(prefers-color-scheme: dark)">
+<title>Folha: fotos e PDF</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" href="icone-180.png">
+<style>
+:root{color-scheme:light dark;--ceu:#c4dce6;--tinta:#0f2b35;--suave:#33505a;--vidro:#ffffff94;--tinte:#ffffff80;--poco:#ffffff80;--aro:#ffffffb3;--brilho:#ffffffa6;--sombra:#0c2c3a38;--forte:#0f2b35;--sobre:#fff;--ponto:#0a6c8a;--aviso:#7a3b00;--perigo:#a11a12}
+@media(prefers-color-scheme:dark){:root{--ceu:#0e1826;--tinta:#f2f7fa;--suave:#bccbd6;--vidro:#14233480;--tinte:#0b16244d;--poco:#ffffff1f;--aro:#ffffff4d;--brilho:#ffffff38;--sombra:#0007;--forte:#f2f7fa;--sobre:#0f2b35;--ponto:#7fd0e8;--aviso:#ffc78a;--perigo:#ffaaa2}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--ceu)}
+body{margin:0;color:var(--tinta);font:17px/1.45 -apple-system,system-ui,"Segoe UI Variable Text","Segoe UI",sans-serif;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+#cena{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+button,input,.botao{font:inherit;color:inherit}
+p,h1,h2,ul{margin:0;padding:0}
+ul{list-style:none}
+svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* vidro: aro de luz, reflexo em cima e em baixo, sombra curta */
+.vidro{background:var(--vidro);-webkit-backdrop-filter:blur(18px) saturate(1.7);backdrop-filter:blur(18px) saturate(1.7);box-shadow:inset 0 0 0 1px var(--aro),inset 2px 3px 7px var(--brilho),inset -2px -3px 7px color-mix(in srgb,var(--brilho) 45%,transparent),0 8px 22px var(--sombra)}
+@media(prefers-reduced-transparency:reduce){:root{--vidro:color-mix(in srgb,var(--ceu) 94%,var(--tinta));--tinte:var(--vidro)}}
+
+button,.botao{min-height:50px;padding:0 20px;border:0;border-radius:25px;background:var(--poco);box-shadow:inset 0 0 0 1px var(--aro);display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;touch-action:manipulation;transition:scale .15s cubic-bezier(.2,0,0,1)}
+button:active,.botao:active,.lente:active{scale:.97}
+.forte{background:var(--forte);color:var(--sobre);font-weight:600;box-shadow:none}
+button:disabled,.botao:has(:disabled){opacity:.45;cursor:default}
+:focus-visible,label:has(:focus-visible){outline:3px solid var(--ponto);outline-offset:3px}
+.escondido{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.perigo{color:var(--perigo)}
+
+main{max-width:980px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 18px calc(210px + env(safe-area-inset-bottom))}
+#inicio{max-width:560px;margin:auto;padding-top:clamp(12px,9vh,110px)}
+#inicio h1{font-size:clamp(52px,15vw,76px);line-height:1;letter-spacing:-.045em;font-weight:700;margin-bottom:34px}
+#cartoes{display:grid;gap:14px}
+.lente{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:18px;min-height:98px;padding:16px 24px;border-radius:34px;cursor:pointer;touch-action:manipulation;box-shadow:0 10px 26px var(--sombra);transition:scale .18s cubic-bezier(.2,0,0,1)}
+.lente canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.lente::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:linear-gradient(var(--tinte),var(--tinte));box-shadow:inset 0 0 0 1.2px var(--aro),inset 3px 4px 9px var(--brilho),inset -3px -4px 9px color-mix(in srgb,var(--brilho) 45%,transparent)}
+.lente svg{width:34px;height:34px}
+.lente b{font-size:22px;line-height:1.2;letter-spacing:-.01em}
+#continuar{margin-top:18px;width:100%}
+
+.cabeca{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.cabeca h2{font-size:28px;line-height:1.1;letter-spacing:-.025em;flex:1;min-width:0}
+.redondo{width:50px;padding:0;flex:none}
+.painel{border-radius:32px;padding:22px}
+.estado{min-height:1.45em;margin-bottom:14px}
+.grelha{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:24px 18px}
+.folha{width:100%;min-height:0;padding:0;border-radius:10px;background:none;box-shadow:none;display:block;text-align:left}
+.folha .img{position:relative;display:flex;align-items:flex-end;aspect-ratio:3/4}
+.folha img{max-width:100%;max-height:100%;border-radius:4px;box-shadow:0 1px 2px #0003,0 7px 16px var(--sombra)}
+.folha.varias img{box-shadow:0 1px 2px #0003,5px -5px 0 -1px #f4f6f7,5px -5px 0 0 #0f2b3540,0 7px 16px var(--sombra)}
+.folha .leg{display:block;margin-top:9px;font-size:15px;line-height:1.3;overflow:hidden;text-overflow:ellipsis}
+.folha .leg b{color:var(--aviso);display:block}
+.escolha .img{justify-content:center;align-items:center;padding:8px;border-radius:14px;background:var(--poco)}
+.escolha[aria-pressed=true] .img{box-shadow:inset 0 0 0 3px var(--ponto)}
+.escolha .img::after{content:"";position:absolute;right:8px;bottom:8px;width:28px;height:28px;border-radius:50%;background:#ffffffd9;box-shadow:inset 0 0 0 2px #33505a}
+.escolha[aria-pressed=true] .img::after{content:"✓";display:grid;place-items:center;background:var(--ponto);color:var(--ceu);box-shadow:0 0 0 2px #fff;font-weight:700;font-size:16px}
+@media(prefers-color-scheme:light){.escolha[aria-pressed=true] .img::after{color:#fff}}
+.escolha .leg{text-align:center}
+
+.barra{position:fixed;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));width:min(620px,calc(100% - 24px));margin:auto;padding:12px;border-radius:36px;display:grid;grid-template-columns:1fr 1fr;gap:10px;z-index:2}
+.barra .campo{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding-left:12px}
+.barra input:not(.escondido){flex:1;min-width:0;height:46px;padding:0 16px;border:0;border-radius:23px;background:var(--poco);box-shadow:inset 0 1px 4px var(--sombra)}
+
+dialog{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--ceu);color:var(--tinta)}
+dialog[open]{display:flex;flex-direction:column}
+.topo{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 14px 10px}
+.seg{display:flex;padding:4px;border-radius:27px;background:var(--poco);box-shadow:inset 0 0 0 1px var(--aro),inset 0 1px 4px var(--sombra)}
+.seg button{flex:1;min-height:46px;padding:0 16px;background:none;box-shadow:none;line-height:1.15}
+.seg button[aria-pressed=true]{background:var(--forte);color:var(--sobre);font-weight:600}
+#palco{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#ver{max-width:calc(100% - 32px);max-height:calc(100% - 24px);border-radius:3px;box-shadow:0 1px 2px #0003,0 10px 26px var(--sombra)}
+#quadro{position:relative;flex:none}
+#quadro img,#quadro svg{position:absolute;inset:0;width:100%;height:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;pointer-events:none}
+#quadro polygon{fill:#19b5e01f;stroke:#0a9ccb;stroke-width:2.5;vector-effect:non-scaling-stroke}
+.canto{position:absolute;width:52px;height:52px;min-height:0;margin:-26px 0 0 -26px;padding:0;border-radius:50%;background:none;box-shadow:none;touch-action:none;cursor:grab;transition:none}
+.canto:active{scale:1}
+.canto::after{content:"";width:26px;height:26px;border-radius:50%;background:#ffffff4d;box-shadow:inset 0 0 0 3px #fff,0 0 0 2px #0a7ea6,0 2px 6px #0008}
+#lupa{position:absolute;top:8px;left:12px;width:128px;height:128px;border-radius:50%;box-shadow:0 0 0 3px #fff,0 4px 14px #0007;background:#000;pointer-events:none}
+#lupa.dir{left:auto;right:12px}
+.fundo{margin:0 12px calc(12px + env(safe-area-inset-bottom));padding:12px;border-radius:36px;display:grid;gap:10px;width:min(620px,calc(100% - 24px));align-self:center}
+.fundo p{padding:4px 12px 0}
+.acoes{display:flex;gap:8px}
+.acoes button{flex:1;padding:0 6px;font-size:16px;line-height:1.15}
+@media(prefers-reduced-motion:no-preference){
+  .lente{animation:sobe .38s cubic-bezier(.2,0,0,1) backwards}
+  .lente:nth-child(2){animation-delay:.05s}.lente:nth-child(3){animation-delay:.1s}
+  @keyframes sobe{from{opacity:0;translate:0 14px}}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="cena" aria-hidden="true"></canvas>
+<main>
+  <section id="inicio">
+    <h1>Folha</h1>
+    <div id="cartoes">
+      <label class="lente"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.5 18.5 4 17 19.5 5 18.5zM3 7V3h4M21 17v4h-4"/></svg>
+        <b>Corrigir PDF</b><input class="escondido fotos" type="file" accept="image/*" multiple></label>
+      <label class="lente"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7V3h9l3 3v11h-4M4 7h9l3 3v11H4zM7 14h6M10 11v6"/></svg>
+        <b>Juntar PDF</b><input class="escondido fotos" type="file" accept="application/pdf,.pdf" multiple></label>
+      <label class="lente"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H4v18h6M14 3h3l3 3v15h-6M12 2v3M12 8v3M12 14v3M12 20v2"/></svg>
+        <b>Separar PDF</b><input class="escondido" id="separarF" type="file" accept="application/pdf,.pdf"></label>
+    </div>
+    <p id="estadoI" class="estado" role="status" style="margin-top:18px"></p>
+    <button id="continuar" hidden></button>
+  </section>
+
+  <section id="tabuleiro" hidden>
+    <div class="cabeca"><button class="redondo vidro voltar" aria-label="Voltar ao início"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button><h2>Páginas</h2><button id="limpar" class="perigo vidro">Apagar tudo</button></div>
+    <div class="painel vidro"><p id="estado" class="estado" role="status"></p><ul id="lista" class="grelha"></ul></div>
+    <div class="barra vidro">
+      <label class="campo">Nome <input id="nome" autocomplete="off" enterkeyhint="done"></label>
+      <label class="botao">Acrescentar<input class="escondido fotos" type="file" accept="image/*,application/pdf,.pdf" multiple></label>
+      <button id="guardar" class="forte">Criar PDF</button>
+    </div>
+  </section>
+
+  <section id="separar" hidden>
+    <div class="cabeca"><button class="redondo vidro voltar" aria-label="Voltar ao início"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button><h2>Separar</h2><button id="todas" class="vidro">Todas</button></div>
+    <div class="painel vidro"><p id="estadoS" class="estado" role="status"></p><ul id="folhas" class="grelha"></ul></div>
+    <div class="barra vidro">
+      <label class="campo">Páginas <input id="quais" autocomplete="off" inputmode="numeric" pattern="[0-9 ,\-]*" placeholder="1-3, 5" enterkeyhint="done"></label>
+      <button id="soltas">Um PDF por página</button>
+      <button id="extrair" class="forte">Um só PDF</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="editor" aria-label="Ajustar página">
+  <div class="topo">
+    <div class="seg" id="abas" role="group" aria-label="O que mostrar">
+      <button id="tVer">Resultado</button><button id="tCantos">Cantos</button>
+    </div>
+    <button id="pronto" class="forte" style="margin-left:auto">Pronto</button>
+  </div>
+  <div id="palco">
+    <img id="ver" alt="Página" hidden>
+    <div id="quadro" hidden>
+      <img id="foto" alt="">
+      <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><polygon/></svg>
+    </div>
+    <canvas id="lupa" width="256" height="256" hidden></canvas>
+  </div>
+  <div class="fundo vidro" id="fVer">
+    <div class="seg" id="modos" role="group" aria-label="Aspeto">
+      <button data-m="limpo">Limpo</button><button data-m="pb">Preto e branco</button><button data-m="original">Original</button>
+    </div>
+    <div class="acoes">
+      <button id="rodar">Rodar</button><button id="antes">Mover antes</button><button id="depois">Mover depois</button><button id="apagar" class="perigo">Apagar</button>
+    </div>
+  </div>
+  <div class="fundo vidro" id="fCantos" hidden>
+    <p>Arraste os quatro pontos até aos cantos do documento.</p>
+    <div class="acoes"><button id="detetar">Detetar de novo</button><button id="inteira">Foto inteira</button></div>
+  </div>
+</dialog>
+
+<script src="pdf-lib.min.js"></script>
+<script src="pdf.min.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const LADO_FOTO=3000, LADO_PAGINA=2400;
+
+/* ───────── Imagem ───────── */
+function tela(w,h){const c=document.createElement("canvas");c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c}
+const ctx2=c=>c.getContext("2d",{willReadFrequently:true});
+const paraJpeg=(c,q)=>new Promise((ok,mal)=>c.toBlob(b=>b?ok(b):mal(Error("sem memória")),"image/jpeg",q));
+const soltar=c=>{c.width=c.height=0}; // o Safari só liberta a memória assim
+
+async function abrir(blob,max){
+  const url=URL.createObjectURL(blob),img=new Image();
+  try{
+    img.src=url;await img.decode();
+    const k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+    const c=tela(img.naturalWidth*k,img.naturalHeight*k);
+    ctx2(c).drawImage(img,0,0,c.width,c.height);
+    return c;
+  }finally{URL.revokeObjectURL(url)}
+}
+function reduzir(c,max){
+  let a=c;
+  for(;;){
+    const k=Math.max(.5,Math.min(1,max/Math.max(a.width,a.height)));
+    const b=tela(a.width*k,a.height*k);
+    ctx2(b).drawImage(a,0,0,b.width,b.height);
+    if(a!==c)soltar(a);
+    a=b;
+    if(Math.max(a.width,a.height)<=max+1)return a;
+  }
+}
+
+/* ───────── Encontrar a folha ─────────
+   Contornos → retas (Hough) → o melhor quadrilátero formado por 4 retas.
+   Devolve cantos em frações da foto: cima-esq, cima-dir, baixo-dir, baixo-esq. */
+function detetar(foto){
+  const p=reduzir(foto,380),W=p.width,H=p.height,N=W*H,d=ctx2(p).getImageData(0,0,W,H).data;
+  soltar(p);
+  const gx=new Float32Array(N),gy=new Float32Array(N),m=new Float32Array(N);
+  for(let c=0;c<3;c++){
+    let a=new Float32Array(N);
+    for(let i=0;i<N;i++)a[i]=d[i*4+c];
+    for(let v=0;v<2;v++){
+      const b=a.slice();
+      for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;
+        b[i]=(a[i-W-1]+2*a[i-W]+a[i-W+1]+2*a[i-1]+4*a[i]+2*a[i+1]+a[i+W-1]+2*a[i+W]+a[i+W+1])/16}
+      a=b;
+    }
+    for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){const i=y*W+x;
+      const X=a[i-W+1]+2*a[i+1]+a[i+W+1]-a[i-W-1]-2*a[i-1]-a[i+W-1],
+            Y=a[i+W-1]+2*a[i+W]+a[i+W+1]-a[i-W-1]-2*a[i-W]-a[i-W+1],M=Math.hypot(X,Y);
+      if(M>m[i]){m[i]=M;gx[i]=X;gy[i]=Y}}
+  }
+  const T=Math.max(10,Float32Array.from(m).sort()[Math.floor(N*.86)]);
+
+  const R=Math.ceil(Math.hypot(W,H)/2)+2,L=2*R+1,cx=W/2,cy=H/2,ac=new Float32Array(180*L);
+  const co=[],se=[];for(let t=0;t<180;t++){co[t]=Math.cos(t*Math.PI/180);se[t]=Math.sin(t*Math.PI/180)}
+  for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){
+    const i=y*W+x,M=m[i];if(M<T*.6)continue;
+    const ux=Math.round(gx[i]/M),uy=Math.round(gy[i]/M);
+    if(m[i+uy*W+ux]>M||m[i-uy*W-ux]>M)continue;
+    const a=Math.round(Math.atan2(gy[i],gx[i])*180/Math.PI),peso=Math.min(1,M/T);
+    for(let k=-4;k<=4;k++){const t=((a+k)%180+180)%180;
+      ac[t*L+Math.round((x-cx)*co[t]+(y-cy)*se[t])+R]+=peso}
+  }
+  const retas=[];
+  for(let n=0;n<44;n++){
+    let b=0,q=0;for(let i=0;i<ac.length;i++)if(ac[i]>b){b=ac[i];q=i}
+    if(b<Math.min(W,H)*.08)break;
+    const t=Math.floor(q/L),r=q%L-R;
+    retas.push({nx:co[t],ny:se[t],r});
+    for(let k=-4;k<=4;k++){let u=t+k,s=r;if(u<0){u+=180;s=-r}else if(u>179){u-=180;s=-r}
+      for(let j=-4;j<=4;j++){const z=s+j+R;if(z>=0&&z<L)ac[u*L+z]=0}}
+  }
+  // Apoio de contorno ao longo de cada reta, somado para consulta imediata.
+  for(const e of retas){
+    e.mais=new Float32Array(L+1);e.menos=new Float32Array(L+1);
+    for(let j=0;j<L;j++){
+      const s=j-R;let A=0,B=0;
+      for(let k=-2;k<=2;k++){
+        const x=Math.round(cx+e.nx*(e.r+k)-e.ny*s),y=Math.round(cy+e.ny*(e.r+k)+e.nx*s);
+        if(x<2||y<2||x>=W-2||y>=H-2)continue;
+        const i=y*W+x,g=gx[i]*e.nx+gy[i]*e.ny;
+        if(Math.abs(g)<m[i]*.88)continue;
+        const v=Math.min(1,Math.abs(g)/T);
+        if(g>0)A=Math.max(A,v);else B=Math.max(B,v);
+      }
+      e.mais[j+1]=e.mais[j]+A;e.menos[j+1]=e.menos[j]+B;
+    }
+  }
+  // Bordas da foto: para documentos que saem do enquadramento.
+  retas.push({nx:1,ny:0,r:-cx+1,borda:1},{nx:1,ny:0,r:cx-1,borda:1},{nx:0,ny:1,r:-cy+1,borda:1},{nx:0,ny:1,r:cy-1,borda:1});
+
+  const cruza=(a,b)=>{const D=a.nx*b.ny-a.ny*b.nx;return[(a.r*b.ny-b.r*a.ny)/D,(a.nx*b.r-b.nx*a.r)/D]};
+  const pares=[];
+  for(let i=0;i<retas.length;i++)for(let j=i+1;j<retas.length;j++){
+    const a=retas[i],b=retas[j],c=a.nx*b.nx+a.ny*b.ny;
+    if(Math.abs(c)>.82&&Math.abs(a.r-Math.sign(c)*b.r)>Math.min(W,H)*.12)pares.push([a,b]);
+  }
+  const soma=(v,a,b)=>{a=Math.max(0,Math.min(L,Math.round(a)+R));b=Math.max(0,Math.min(L,Math.round(b)+R));return v[b]-v[a]};
+  const lado=(e,P,Q,mx,my)=>{
+    let a=-e.ny*P[0]+e.nx*P[1],b=-e.ny*Q[0]+e.nx*Q[1];if(a>b)[a,b]=[b,a];
+    if(e.borda)return{s:.3,x:0,claro:.5};
+    const A=soma(e.mais,a,b),B=soma(e.menos,a,b),z=Math.max(5,(b-a)*.08),v=A>B?e.mais:e.menos;
+    const dentro=e.nx*mx+e.ny*my-e.r; // lado da reta onde está o documento
+    return{s:Math.max(A,B)/(b-a),x:(soma(v,a-z-3,a-3)+soma(v,b+3,b+z+3))/(2*z),claro:(A>B)===(dentro>0)?1:0};
+  };
+  let melhor=null,nota=0;
+  for(let i=0;i<pares.length;i++)for(let j=i+1;j<pares.length;j++){
+    const[a,b]=pares[i],[c,e]=pares[j];
+    if(Math.abs(a.nx*c.nx+a.ny*c.ny)>.6||(a.borda||0)+(b.borda||0)+(c.borda||0)+(e.borda||0)>2)continue;
+    const q=[cruza(a,c),cruza(a,e),cruza(b,e),cruza(b,c)];
+    if(q.some(([x,y])=>Math.abs(x)>cx*1.03||Math.abs(y)>cy*1.03)||!convexo(q))continue;
+    const ar=area(q)/N;if(ar<.06)continue;
+    const l=q.map((P,k)=>Math.hypot(P[0]-q[(k+1)%4][0],P[1]-q[(k+1)%4][1]));
+    if(Math.min(l[0],l[2])/Math.max(l[0],l[2])<.5||Math.min(l[1],l[3])/Math.max(l[1],l[3])<.5)continue;
+    const mx=(q[0][0]+q[1][0]+q[2][0]+q[3][0])/4,my=(q[0][1]+q[1][1]+q[2][1]+q[3][1])/4;
+    const s=[lado(a,q[0],q[1],mx,my),lado(e,q[1],q[2],mx,my),lado(b,q[2],q[3],mx,my),lado(c,q[3],q[0],mx,my)];
+    const media=s.reduce((v,o)=>v+o.s,0)/4,min=Math.min(...s.map(o=>o.s)),fora=s.reduce((v,o)=>v+o.x,0)/4,claro=s.reduce((v,o)=>v+o.claro,0)/4;
+    const n=(media*.5+min*.5)*(1-.35*fora)*(.75+.25*claro)*Math.pow(ar,.3);
+    if(n>nota){nota=n;melhor={q,linhas:[a,e,b,c],media,min}}
+  }
+  if(!melhor)return{quad:inteira(),certo:false};
+
+  // Afinar cada lado com os pontos de contorno que lhe pertencem.
+  const f=melhor.linhas.map((e,k)=>{
+    if(e.borda)return e;
+    const P=melhor.q[k],Q=melhor.q[(k+1)%4];let n=0,sx=0,sy=0,xx=0,yy=0,xy=0;
+    for(let t=.04;t<=.96;t+=.004){
+      let best=T*.5,bx,by;
+      for(let o=-3;o<=3;o++){
+        const x=Math.round(cx+P[0]+(Q[0]-P[0])*t+e.nx*o),y=Math.round(cy+P[1]+(Q[1]-P[1])*t+e.ny*o);
+        if(x<2||y<2||x>=W-2||y>=H-2)continue;
+        const i=y*W+x,g=Math.abs(gx[i]*e.nx+gy[i]*e.ny);if(g>best){best=g;bx=x-cx;by=y-cy}
+      }
+      if(bx===undefined)continue;
+      n++;sx+=bx;sy+=by;xx+=bx*bx;yy+=by*by;xy+=bx*by;
+    }
+    if(n<20)return e;
+    sx/=n;sy/=n;const an=.5*Math.atan2(2*(xy/n-sx*sy),(xx/n-sx*sx)-(yy/n-sy*sy)),nx=-Math.sin(an),ny=Math.cos(an);
+    return Math.abs(nx*e.nx+ny*e.ny)<.99?e:{nx,ny,r:nx*sx+ny*sy};
+  });
+  let q=[cruza(f[3],f[0]),cruza(f[0],f[1]),cruza(f[1],f[2]),cruza(f[2],f[3])]
+    .map(([x,y])=>[lim((x+cx+.5)/W),lim((y+cy+.5)/H)]);
+  return{quad:ordenar(q,W,H),certo:melhor.media>.6&&melhor.min>.35&&!melhor.linhas.some(e=>e.borda)};
+}
+const lim=v=>Math.max(0,Math.min(1,v));
+const inteira=()=>[[0,0],[1,0],[1,1],[0,1]];
+const area=q=>Math.abs(q.reduce((s,p,i)=>{const n=q[(i+1)%4];return s+p[0]*n[1]-n[0]*p[1]},0))/2;
+function convexo(q){
+  let s=0;
+  for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],c=q[(i+2)%4];
+    const z=Math.sign((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]));
+    if(!z||(s&&z!==s))return false;s=z}
+  return true;
+}
+function ordenar(q,W,H){
+  const mx=q.reduce((s,p)=>s+p[0],0)/4,my=q.reduce((s,p)=>s+p[1],0)/4;
+  q=q.slice().sort((a,b)=>Math.atan2((a[1]-my)*H,(a[0]-mx)*W)-Math.atan2((b[1]-my)*H,(b[0]-mx)*W));
+  let k=0;q.forEach((p,i)=>{if(p[0]*W+p[1]*H<q[k][0]*W+q[k][1]*H)k=i});
+  return[0,1,2,3].map(i=>q[(k+i)%4]);
+}
+
+/* ───────── Endireitar ───────── */
+// Largura/altura reais do documento, descontando a perspetiva (Zhang & He).
+function proporcao(q,W,H){
+  const[a,b,d,c]=q.map(p=>[p[0]*W-W/2,p[1]*H-H/2,1]); // a cima-esq, b cima-dir, c baixo-esq, d baixo-dir
+  const vet=(u,v)=>[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],esc=(u,v)=>u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
+  const ad=vet(a,d),k2=esc(ad,c)/esc(vet(b,d),c),k3=esc(ad,b)/esc(vet(c,d),b);
+  const n2=b.map((v,i)=>k2*v-a[i]),n3=c.map((v,i)=>k3*v-a[i]),M=Math.max(W,H);
+  let f2=-(n2[0]*n3[0]+n2[1]*n3[1])/(n2[2]*n3[2]);
+  if(!(Math.abs(n2[2])>.05&&Math.abs(n3[2])>.05&&f2>(.5*M)**2&&f2<(2*M)**2))f2=(.75*M)**2; // lente normal do iPhone
+  const t=n=>Math.sqrt((n[0]*n[0]+n[1]*n[1])/f2+n[2]*n[2]);
+  let r=t(n2)/t(n3);
+  for(const s of[Math.SQRT2,85.6/54])for(const v of[s,1/s])if(Math.abs(r/v-1)<.05)return v; // A4 e cartões
+  return r;
+}
+function endireitar(foto,q){
+  const W=foto.width,H=foto.height,P=q.map(p=>[p[0]*W,p[1]*H]),D=(i,j)=>Math.hypot(P[i][0]-P[j][0],P[i][1]-P[j][1]);
+  const cheia=q.every((p,i)=>Math.abs(p[0]-inteira()[i][0])+Math.abs(p[1]-inteira()[i][1])<1e-6);
+  const r=cheia?W/H:proporcao(q,W,H),maior=Math.min(LADO_PAGINA,Math.max(D(0,1),D(1,2),D(2,3),D(3,0)));
+  const w=Math.max(2,Math.round(r>1?maior:maior*r)),h=Math.max(2,Math.round(r>1?maior/r:maior));
+  const[[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=P;
+  const a1=x1-x2,a2=x3-x2,b1=y1-y2,b2=y3-y2,sx=x0-x1+x2-x3,sy=y0-y1+y2-y3,De=a1*b2-a2*b1;
+  const g=(sx*b2-a2*sy)/De,k=(a1*sy-sx*b1)/De;
+  const A=x1-x0+g*x1,B=x3-x0+k*x3,C=y1-y0+g*y1,E=y3-y0+k*y3;
+  const s=ctx2(foto).getImageData(0,0,W,H).data,c=tela(w,h),cc=ctx2(c),im=cc.createImageData(w,h),o=im.data;
+  for(let y=0,z=0;y<h;y++){const v=(y+.5)/h;
+    for(let x=0;x<w;x++,z+=4){
+      const u=(x+.5)/w,n=1/(g*u+k*v+1);
+      const X=Math.max(0,Math.min(W-1.001,(A*u+B*v+x0)*n-.5)),Y=Math.max(0,Math.min(H-1.001,(C*u+E*v+y0)*n-.5));
+      const ix=X|0,iy=Y|0,fx=X-ix,fy=Y-iy,i=(iy*W+ix)*4,j=i+W*4;
+      const p=(1-fx)*(1-fy),q2=fx*(1-fy),r2=(1-fx)*fy,t=fx*fy;
+      o[z]=s[i]*p+s[i+4]*q2+s[j]*r2+s[j+4]*t;
+      o[z+1]=s[i+1]*p+s[i+5]*q2+s[j+1]*r2+s[j+5]*t;
+      o[z+2]=s[i+2]*p+s[i+6]*q2+s[j+2]*r2+s[j+6]*t;
+      o[z+3]=255;
+    }}
+  return{c,cc,im};
+}
+// Tira sombras e o tom da luz: estima o branco do papel por zonas e leva-o a branco.
+function limpar(im,pb){
+  const{data:o,width:w,height:h}=im,B=Math.max(8,Math.ceil(Math.max(w,h)/36)),nx=Math.ceil(w/B),ny=Math.ceil(h/B);
+  const luz=i=>(o[i]*77+o[i+1]*150+o[i+2]*29)>>8;
+  let f=new Float32Array(nx*ny);const hist=new Uint32Array(256);
+  for(let by=0;by<ny;by++)for(let bx=0;bx<nx;bx++){
+    hist.fill(0);let n=0;
+    for(let y=by*B;y<Math.min(h,by*B+B);y+=2)for(let x=bx*B;x<Math.min(w,bx*B+B);x+=2){hist[luz((y*w+x)*4)]++;n++}
+    let v=255,s=0;for(;v>0;v--){s+=hist[v];if(s>=n*.2)break}
+    f[by*nx+bx]=v;
+  }
+  const viz=(op)=>{const g=new Float32Array(f.length);
+    for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const l=[];
+      for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)l.push(f[Math.max(0,Math.min(ny-1,y+j))*nx+Math.max(0,Math.min(nx-1,x+i))]);
+      g[y*nx+x]=op(l)}
+    f=g};
+  // Zonas muito mais escuras do que o papel são fotografias ou carimbos, não sombra: herdam o branco dos vizinhos.
+  const branco=Float32Array.from(f).sort()[Math.floor(f.length*.8)];
+  f=f.map(v=>v<branco*.6?0:v);
+  for(let n=0;n<nx+ny&&f.includes(0);n++){const a=f;f=a.map((v,i)=>{
+    if(v)return v;let s=0,k=0;const x=i%nx,y=i/nx|0;
+    for(const[X,Y]of[[x-1,y],[x+1,y],[x,y-1],[x,y+1]])if(X>=0&&Y>=0&&X<nx&&Y<ny&&a[Y*nx+X]){s+=a[Y*nx+X];k++}
+    return k?s/k:0})}
+  viz(l=>Math.max(...l));viz(l=>l.reduce((a,b)=>a+b)/9);viz(l=>l.reduce((a,b)=>a+b)/9);
+  const papel=Float32Array.from(f).sort()[Math.floor(f.length*.7)],min=Math.max(40,papel*.5);
+  let sr=0,sg=0,sb=0,sn=0;
+  for(let i=0;i<o.length;i+=164)if(luz(i)>papel*.85){sr+=o[i];sg+=o[i+1];sb+=o[i+2];sn++}
+  const cor=[1,1,1];
+  if(sn){const me=(sr+sg+sb)/3;[sr,sg,sb].forEach((v,i)=>cor[i]=Math.max(.8,Math.min(1.3,me/v)))}
+  for(let y=0,z=0;y<h;y++){
+    const Y=Math.max(0,Math.min(ny-1.001,(y+.5)/B-.5)),iy=Y|0,fy=Y-iy,i2=Math.min(ny-1,iy+1);
+    for(let x=0;x<w;x++,z+=4){
+      const X=Math.max(0,Math.min(nx-1.001,(x+.5)/B-.5)),ix=X|0,fx=X-ix,x2=Math.min(nx-1,ix+1);
+      const b=(f[iy*nx+ix]*(1-fx)+f[iy*nx+x2]*fx)*(1-fy)+(f[i2*nx+ix]*(1-fx)+f[i2*nx+x2]*fx)*fy,k=255/Math.max(min,b);
+      if(pb){let v=lim((luz(z)*k-95)/125);v=v*v*(3-2*v)*255;o[z]=o[z+1]=o[z+2]=v}
+      else for(let c=0;c<3;c++)o[z+c]=(o[z+c]*k*cor[c]-22)*1.14;
+    }
+  }
+}
+
+/* ───────── PDF ───────── */
+pdfjsLib.GlobalWorkerOptions.workerSrc="pdf.worker.min.js";
+const ehPdf=f=>f.type==="application/pdf"||/\.pdf$/i.test(f.name);
+async function abrirPdf(f){
+  const b=new Uint8Array(await f.arrayBuffer());let doc;
+  try{doc=await PDFLib.PDFDocument.load(b);doc.getPageCount()}
+  catch(e){throw Error(/encrypt/i.test(e.message)?`«${f.name}» está protegido com senha.`:`Não foi possível abrir «${f.name}».`,{cause:e})}
+  const ver=await pdfjsLib.getDocument({data:b,isEvalSupported:false}).promise;
+  return{doc,ver,n:doc.getPageCount(),nome:f.name.replace(/\.pdf$/i,"")};
+}
+async function miniatura(ver,i,max){
+  const pg=await ver.getPage(i+1),v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:max/Math.max(v0.width,v0.height)}),c=tela(v.width,v.height);
+  await pg.render({canvasContext:c.getContext("2d"),viewport:v}).promise;
+  const b=await paraJpeg(c,.85);soltar(c);pg.cleanup();return URL.createObjectURL(b);
+}
+const emFicheiro=async(d,nome)=>new File([await d.save()],nome.replace(/[\\/:*?"<>|]/g,"-")+".pdf",{type:"application/pdf"});
+async function copiar(de,quais){
+  const d=await PDFLib.PDFDocument.create();
+  (await d.copyPages(de,quais)).forEach(p=>d.addPage(p));return d;
+}
+async function criarPdf(itens){
+  const d=await PDFLib.PDFDocument.create();
+  for(const p of itens){
+    if(p.doc){(await d.copyPages(p.doc,p.doc.getPageIndices())).forEach(x=>d.addPage(x));continue}
+    const k=841.89/Math.max(p.w,p.h),t={width:p.w*k,height:p.h*k}; // lado maior de um A4
+    d.addPage([t.width,t.height]).drawImage(await d.embedJpg(await p.jpg.arrayBuffer()),{x:0,y:0,...t});
+  }
+  return d;
+}
+/* O Safari só abre a partilha logo a seguir a um toque: se o PDF demorar, fica pronto e o toque seguinte entrega-o. */
+let prontos=null;
+async function entregar(botao,dizer,fazer){
+  const texto=botao.dataset.t??=botao.textContent;
+  botao.disabled=true;
+  try{
+    if(prontos?.botao!==botao){dizer("A preparar o PDF…");prontos={botao,f:await fazer()}}
+    const f=prontos.f,movel=/iPhone|iPad|Android/.test(navigator.userAgent)||navigator.maxTouchPoints>1; // o iPad apresenta-se como Mac
+    if(movel&&navigator.canShare?.({files:f})){
+      try{await navigator.share({files:f});dizer("PDF entregue.")}
+      catch(e){
+        if(e.name==="NotAllowedError"){botao.textContent="Partilhar";dizer("O PDF está pronto. Toque em Partilhar.");return}
+        if(e.name!=="AbortError")throw e;
+        dizer("");
+      }
+    }else{
+      for(const x of f){const a=document.createElement("a");a.href=URL.createObjectURL(x);a.download=x.name;a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),60000);await new Promise(r=>setTimeout(r,f.length>1?250:0))}
+      dizer("PDF guardado nas transferências.");
+    }
+    botao.textContent=texto;prontos=null;
+  }catch(e){console.error(e);prontos=null;botao.textContent=texto;dizer("Não foi possível criar o PDF. Feche outras apps e tente de novo.")}
+  finally{botao.disabled=false}
+}
+function mudou(){if(prontos){prontos.botao.textContent=prontos.botao.dataset.t;prontos=null}}
+
+/* ───────── Páginas ───────── */
+let paginas=[],atual=null,sujo=false,ocupado=false;
+let fila=Promise.resolve();
+const naFila=f=>{const r=fila.then(f);fila=r.catch(()=>{});return r};
+const dizer=t=>{$("estado").textContent=t}, dizerS=t=>{$("estadoS").textContent=t};
+const plural=(n,a,b)=>n===1?`1 ${a}`:`${n} ${b}`;
+
+function ecra(nome){
+  for(const s of["inicio","tabuleiro","separar"])$(s).hidden=s!==nome;
+  $("continuar").hidden=!paginas.length;$("continuar").textContent=`Continuar com ${plural(paginas.length,"documento","documentos")}`;
+  scrollTo(0,0);if(nome==="inicio")vidrar();
+}
+async function compor(p,foto){
+  const c0=foto||await abrir(p.foto,LADO_FOTO);
+  const{c,cc,im}=endireitar(c0,p.quad);
+  if(c0!==foto)soltar(c0);
+  if(p.modo!=="original")limpar(im,p.modo==="pb");
+  cc.putImageData(im,0,0);
+  const jpg=await paraJpeg(c,.86);
+  if(p.url)URL.revokeObjectURL(p.url);
+  Object.assign(p,{jpg,w:c.width,h:c.height,url:URL.createObjectURL(jpg)});
+  soltar(c);
+}
+async function receber(ficheiros){
+  ocupado=true;ecra("tabuleiro");desenhar();
+  const erros=[];
+  for(let i=0;i<ficheiros.length;i++){
+    const f=ficheiros[i];
+    dizer(`${ehPdf(f)?"A abrir o ficheiro":"A endireitar a foto"} ${i+1} de ${ficheiros.length}…`);
+    await new Promise(r=>setTimeout(r,30));
+    try{await naFila(async()=>{
+      if(ehPdf(f)){
+        const{ver,...p}=await abrirPdf(f);
+        try{p.url=await miniatura(ver,0,1200)}finally{ver.destroy()}
+        paginas.push({...p,certo:true});return;
+      }
+      const c=await abrir(f,LADO_FOTO),r=detetar(c),p={quad:r.quad,certo:r.certo,modo:"limpo",foto:await paraJpeg(c,.93)};
+      await compor(p,c);soltar(c);paginas.push(p);
+    })}catch(e){console.error(e);erros.push(e.cause?e.message:`Não foi possível abrir «${f.name}».`)}
+    desenhar();
+  }
+  ocupado=false;resumo(erros);desenhar();
+}
+function resumo(erros=[]){
+  const n=paginas.filter(p=>!p.certo).length;
+  dizer([...erros,n?`Falta confirmar os cantos de ${plural(n,"página. Toque nela.","páginas. Toque nelas.")}`:paginas.length?"Toque numa página para a ajustar ou mudar de lugar.":"Ainda não há páginas. Acrescente fotos ou PDF."].join(" "));
+}
+function cartao(p,texto,classe,toque){
+  const li=document.createElement("li"),b=document.createElement("button"),s=document.createElement("span"),im=new Image(),l=document.createElement("span");
+  b.className="folha "+classe;s.className="img";l.className="leg";im.alt="";if(p.url)im.src=p.url;l.textContent=texto;
+  s.append(im);b.append(s,l);b.onclick=()=>toque(b);li.append(b);return{li,b,im,l};
+}
+function desenhar(){
+  mudou();
+  $("limpar").hidden=!paginas.length;$("limpar").disabled=ocupado;$("guardar").disabled=ocupado||!paginas.length;
+  document.querySelectorAll(".fotos").forEach(i=>i.disabled=ocupado);
+  $("lista").replaceChildren(...paginas.map((p,i)=>{
+    const{li,b,l}=cartao(p,p.doc?`${i+1}. ${p.nome} (${plural(p.n,"página","páginas")})`:`${i+1}. Foto`,p.n>1?"varias":"",()=>abrirEditor(p));
+    if(!p.certo){const a=document.createElement("b");a.textContent="Confirmar cantos";l.append(a)}
+    b.disabled=ocupado;return li;
+  }));
+}
+document.querySelectorAll(".fotos").forEach(i=>i.onchange=()=>{const f=[...i.files];i.value="";if(f.length)receber(f)});
+document.querySelectorAll(".voltar").forEach(b=>b.onclick=()=>{fecharSeparar();$("estadoI").textContent="";ecra("inicio")});
+$("continuar").onclick=()=>ecra("tabuleiro");
+$("limpar").onclick=()=>{if(confirm("Apagar tudo daqui? Os originais ficam onde estão.")){
+  paginas.forEach(p=>URL.revokeObjectURL(p.url));paginas=[];$("nome").value=nomeBase();desenhar();ecra("inicio")}};
+const nomeBase=()=>{const d=new Date();return`Documento ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
+$("nome").value=nomeBase();$("nome").oninput=mudou;
+$("guardar").onclick=e=>entregar(e.currentTarget,dizer,async()=>[await emFicheiro(await criarPdf(paginas),$("nome").value.trim()||nomeBase())]);
+
+/* ───────── Separar ───────── */
+let sep=null;
+const lerPaginas=(t,n)=>{const s=new Set();
+  for(const m of t.matchAll(/(\d+)(?:\s*-\s*(\d+))?/g)){let a=+m[1],b=+(m[2]??a);if(a>b)[a,b]=[b,a];
+    for(let i=Math.max(1,a);i<=Math.min(n,b);i++)s.add(i-1)}
+  return s};
+const escreverPaginas=s=>{const o=[...s].sort((a,b)=>a-b),r=[];
+  for(let i=0,j;i<o.length;i=j){j=i+1;while(o[j]===o[j-1]+1)j++;r.push(j-i>1?`${o[i]+1}-${o[j-1]+1}`:o[i]+1)}
+  return r.join(", ")};
+function fecharSeparar(){if(!sep)return;sep.vigia.disconnect();sep.urls.forEach(u=>URL.revokeObjectURL(u));sep.ver.destroy();sep=null;$("folhas").replaceChildren()}
+$("separarF").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  $("estadoI").textContent="A abrir o PDF…";let p;
+  try{p=await abrirPdf(f)}catch(x){console.error(x);$("estadoI").textContent=x.cause?x.message:`Não foi possível abrir «${f.name}».`;return}
+  fecharSeparar();$("estadoI").textContent="";
+  // só desenha as miniaturas que aparecem no ecrã
+  const s=sep={...p,sel:new Set(),urls:[],vigia:new IntersectionObserver(v=>v.forEach(o=>{
+    if(!o.isIntersecting)return;s.vigia.unobserve(o.target);
+    naFila(async()=>{if(sep!==s)return;const u=await miniatura(s.ver,+o.target.dataset.i,420);s.urls.push(u);o.target.querySelector("img").src=u}).catch(console.error);
+  }),{rootMargin:"300px"})};
+  $("folhas").replaceChildren(...Array.from({length:p.n},(_,i)=>{
+    const{li,b}=cartao({},String(i+1),"escolha",()=>{s.sel.has(i)?s.sel.delete(i):s.sel.add(i);$("quais").value=escreverPaginas(s.sel);marcarEscolha()});
+    b.dataset.i=i;b.setAttribute("aria-label",`Página ${i+1}`);s.vigia.observe(b);return li;
+  }));
+  $("quais").value="";ecra("separar");marcarEscolha();
+};
+function marcarEscolha(){
+  mudou();const n=sep.sel.size;
+  [...$("folhas").children].forEach((li,i)=>li.firstChild.setAttribute("aria-pressed",sep.sel.has(i)));
+  $("todas").textContent=n===sep.n?"Nenhuma":"Todas";
+  $("extrair").disabled=$("soltas").disabled=!n;
+  dizerS(n?`${plural(n,"página escolhida","páginas escolhidas")} de ${sep.n}.`:`Toque nas páginas que quer tirar de «${sep.nome}».`);
+}
+$("quais").oninput=e=>{sep.sel=lerPaginas(e.target.value,sep.n);marcarEscolha()};
+$("quais").onchange=e=>{e.target.value=escreverPaginas(sep.sel)};
+$("todas").onclick=()=>{sep.sel=sep.sel.size===sep.n?new Set():new Set(Array(sep.n).keys());$("quais").value=escreverPaginas(sep.sel);marcarEscolha()};
+const escolhidas=()=>[...sep.sel].sort((a,b)=>a-b);
+$("extrair").onclick=e=>entregar(e.currentTarget,dizerS,async()=>[await emFicheiro(await copiar(sep.doc,escolhidas()),`${sep.nome} (pág. ${escreverPaginas(sep.sel)})`.slice(0,120))]);
+$("soltas").onclick=e=>entregar(e.currentTarget,dizerS,async()=>{const r=[];
+  for(const i of escolhidas())r.push(await emFicheiro(await copiar(sep.doc,[i]),`${sep.nome} (pág. ${i+1})`));return r});
+
+/* ───────── Editor ───────── */
+let urlFoto="";
+function abrirEditor(p){
+  atual=p;sujo=false;
+  $("abas").hidden=$("modos").hidden=$("rodar").hidden=!!p.doc;
+  if(!p.doc){urlFoto=URL.createObjectURL(p.foto);$("foto").onload=medir;$("foto").src=urlFoto}
+  $("ver").src=p.url;
+  $("editor").showModal();mostrar(p.certo?"ver":"cantos");
+}
+async function mostrar(t){
+  if(t==="ver")await refazer();
+  if(!atual)return;
+  const v=t==="ver";
+  $("tVer").setAttribute("aria-pressed",v);$("tCantos").setAttribute("aria-pressed",!v);
+  $("ver").hidden=$("fVer").hidden=!v;$("quadro").hidden=$("fCantos").hidden=v;
+  if(!v){atual.certo=true;medir()}
+  const i=paginas.indexOf(atual);$("antes").disabled=i<1;$("depois").disabled=i===paginas.length-1;
+  document.querySelectorAll("#modos button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===atual.modo));
+}
+async function refazer(){
+  if(!sujo||!atual)return;
+  sujo=false;const p=atual;
+  try{await naFila(()=>compor(p))}catch(e){console.error(e);sujo=true;alert("Não foi possível tratar esta página. Feche outras apps e tente de novo.")}
+  $("ver").src=p.url;
+}
+function medir(){
+  const f=$("foto"),P=$("palco");if(!atual||!f.naturalWidth||$("quadro").hidden)return;
+  const k=Math.min((P.clientWidth-56)/f.naturalWidth,(P.clientHeight-56)/f.naturalHeight);
+  $("quadro").style.width=f.naturalWidth*k+"px";$("quadro").style.height=f.naturalHeight*k+"px";
+  marcar();
+}
+function marcar(){
+  $("quadro").querySelector("polygon").setAttribute("points",atual.quad.map(p=>p.join()).join(" "));
+  cantos.forEach((b,i)=>{b.style.left=atual.quad[i][0]*100+"%";b.style.top=atual.quad[i][1]*100+"%"});
+}
+function moverCanto(i,x,y){
+  const q=atual.quad.map(p=>p.slice());q[i]=[lim(x),lim(y)];
+  if(!convexo(q)||area(q)<.002)return;
+  atual.quad=q;sujo=true;marcar();
+}
+function lupa(i){
+  const l=$("lupa"),c=l.getContext("2d"),f=$("foto"),[x,y]=atual.quad[i],r=Math.max(f.naturalWidth,f.naturalHeight)*.05,S=l.width;
+  l.hidden=false;l.classList.toggle("dir",x<.5);
+  c.fillStyle="#000";c.fillRect(0,0,S,S);
+  c.drawImage(f,x*f.naturalWidth-r,y*f.naturalHeight-r,2*r,2*r,0,0,S,S);
+  c.strokeStyle="#0a9ccb";c.lineWidth=3;c.beginPath();c.moveTo(S/2,S*.3);c.lineTo(S/2,S*.7);c.moveTo(S*.3,S/2);c.lineTo(S*.7,S/2);c.stroke();
+}
+const cantos=[0,1,2,3].map(i=>{
+  const b=document.createElement("button");b.className="canto";b.setAttribute("aria-label",`Canto ${i+1}. Use as setas para mover.`);
+  let d=null;
+  b.onpointerdown=e=>{const r=b.getBoundingClientRect();d=[e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2];b.setPointerCapture(e.pointerId);lupa(i)};
+  b.onpointermove=e=>{if(!d)return;const r=$("quadro").getBoundingClientRect();
+    moverCanto(i,(e.clientX-d[0]-r.left)/r.width,(e.clientY-d[1]-r.top)/r.height);lupa(i)};
+  b.onpointerup=b.onpointercancel=()=>{d=null;$("lupa").hidden=true};
+  b.onkeydown=e=>{const s={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!s)return;
+    e.preventDefault();moverCanto(i,atual.quad[i][0]+s[0]*.004,atual.quad[i][1]+s[1]*.004)};
+  $("quadro").append(b);return b;
+});
+$("tVer").onclick=()=>mostrar("ver");$("tCantos").onclick=()=>mostrar("cantos");
+$("modos").onclick=e=>{const m=e.target.dataset.m;if(m&&m!==atual.modo){atual.modo=m;sujo=true;mostrar("ver")}};
+$("rodar").onclick=()=>{const q=atual.quad;atual.quad=[q[3],q[0],q[1],q[2]];sujo=true;mostrar("ver")};
+$("inteira").onclick=()=>{atual.quad=inteira();sujo=true;marcar()};
+$("detetar").onclick=async()=>{const p=atual,c=await abrir(p.foto,LADO_FOTO);p.quad=detetar(c).quad;soltar(c);if(atual===p){sujo=true;marcar()}};
+const trocar=d=>{const i=paginas.indexOf(atual);[paginas[i],paginas[i+d]]=[paginas[i+d],paginas[i]];mostrar("ver")};
+$("antes").onclick=()=>trocar(-1);$("depois").onclick=()=>trocar(1);
+$("apagar").onclick=()=>{if(!confirm("Apagar daqui? O original fica onde está."))return;URL.revokeObjectURL(atual.url);paginas=paginas.filter(p=>p!==atual);sujo=false;$("editor").close()};
+$("pronto").onclick=async()=>{$("pronto").disabled=true;await refazer();$("pronto").disabled=false;$("editor").close()};
+$("editor").oncancel=e=>{e.preventDefault();$("pronto").click()};
+$("editor").onclose=()=>{URL.revokeObjectURL(urlFoto);atual=null;resumo();desenhar()};
+
+/* ───────── Paisagem e vidro líquido ─────────
+   Como no menu de atalhos: no meio do vidro a imagem é desfocada, e junto às bordas é curvada, um pouco diferente por cor. */
+const escuro=matchMedia("(prefers-color-scheme: dark)");
+const SERRAS=["M0 470C120 400 200 430 300 390S480 440 590 400 790 350 890 400s200-30 310 10v400H0z","M0 540c140-70 260-20 390-60s240 50 380 10 280-50 430 0v320H0z","M0 625c180-60 330 0 520-40s420-50 680 20v205H0z","M0 712c260-50 500 10 720-20s340-20 480 10v110H0z"].map(d=>new Path2D(d));
+let nitida=null,fosca=null;
+function pintar(c,w,h){
+  const n=escuro.matches,g=c.createLinearGradient(0,0,0,h*.62);
+  (n?["#0e1826","#1b3148","#3c5a6c"]:["#c4dce6","#dbe7e4","#f6e2c4"]).forEach((x,i)=>g.addColorStop(i/2,x));
+  c.fillStyle=g;c.fillRect(0,0,w,h);
+  const k=Math.max(w/1200,h/800),x=(w-1200*k)*.4;
+  c.fillStyle=n?"#dfe9ee":"#ffb65c";c.beginPath();c.arc(w*.74,h*.44,Math.min(w,h)*.12,0,7);c.fill();
+  c.save();c.translate(x,h-800*k);c.scale(k,k);
+  (n?["#2f4d5f","#223d4e","#172d3c","#0f202d"]:["#9cc0c6","#6a9ea9","#3d7787","#235564"]).forEach((f,i)=>{c.fillStyle=f;c.fill(SERRAS[i])});
+  c.restore();
+}
+function paisagem(){
+  const w=innerWidth,h=innerHeight,d=Math.min(2,devicePixelRatio||1),C=$("cena");
+  C.width=w*d;C.height=h*d;const c=C.getContext("2d");c.scale(d,d);pintar(c,w,h);
+  const a=tela(w,h),ac=ctx2(a);pintar(ac,w,h);nitida=ac.getImageData(0,0,a.width,a.height);
+  const p=reduzir(a,Math.max(w,h)/16);ac.imageSmoothingQuality="high";ac.drawImage(p,0,0,w,h);fosca=ac.getImageData(0,0,a.width,a.height);
+  soltar(a);soltar(p);vidrar();
+}
+function vidrar(){
+  if($("inicio").hidden||!nitida)return;
+  const W=nitida.width,H=nitida.height,N=nitida.data,F=fosca.data;
+  document.querySelectorAll(".lente").forEach(e=>{
+    const r=e.getBoundingClientRect(),w=e.offsetWidth,h=e.offsetHeight,R=34;
+    let C=e.querySelector("canvas");if(!C){C=document.createElement("canvas");C.setAttribute("aria-hidden","true");e.prepend(C)}
+    if(C.width!==w||C.height!==h){C.width=w;C.height=h}
+    const c=C.getContext("2d"),im=c.createImageData(w,h),o=im.data;
+    for(let y=0,z=0;y<h;y++)for(let x=0;x<w;x++,z+=4){
+      const qx=x+.5-w/2,qy=y+.5-h/2,ax=Math.abs(qx)-w/2+R,ay=Math.abs(qy)-h/2+R,mx=Math.max(ax,0),my=Math.max(ay,0),l=Math.hypot(mx,my);
+      const borda=Math.max(0,1-(R-l-Math.min(Math.max(ax,ay),0))/30);
+      let nx=0,ny=0;if(l){nx=mx/l;ny=my/l}else if(ax>ay)nx=1;else ny=1;
+      nx*=Math.sign(qx);ny*=Math.sign(qy);
+      const puxa=64*Math.min(1,borda)**3,q=Math.min(1,borda*1.3);
+      for(let k=0;k<3;k++){
+        const v=puxa*(.85+.15*k),sx=Math.max(0,Math.min(W-1,Math.round(r.left+x-nx*v))),sy=Math.max(0,Math.min(H-1,Math.round(r.top+y-ny*v))),i=(sy*W+sx)*4+k;
+        o[z+k]=F[i]*(1-q)+N[i]*q;
+      }
+      o[z+3]=255;
+    }
+    c.putImageData(im,0,0);
+  });
+}
+let quadroPedido=0;
+addEventListener("scroll",()=>{cancelAnimationFrame(quadroPedido);quadroPedido=requestAnimationFrame(vidrar)},{passive:true});
+addEventListener("resize",()=>{paisagem();medir()});
+escuro.addEventListener("change",paisagem);
+document.querySelectorAll(".lente").forEach(e=>e.addEventListener("animationend",vidrar));
+paisagem();
+if("serviceWorker"in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("sw.js").catch(console.error);
+</script>
+</body>
+</html>
